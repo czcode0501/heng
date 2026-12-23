@@ -148,6 +148,22 @@ function renderRangePanel(payload, options) {
   return renderSignalTimeRangeControl({ ...options, scope: "market-timing", minimum, maximum });
 }
 
+function renderTemperature(temperature) {
+  if (!temperature) return "";
+  if (temperature.positionCapPct == null) {
+    return `<p class="timing-regime-explanation" role="status"><strong>市场温度暂不可用</strong>，总仓位暂时改用上面的市场择时区间。${escapeHtml(temperature.issue || "")}</p>`;
+  }
+  return `<section class="timing-temperature" aria-label="市场温度">
+    <header class="timing-dimensions-heading"><div><span>总仓位上限</span><h4>市场温度</h4></div><strong>截至 ${escapeHtml(temperature.asOf)} 收盘${temperature.status === "stale" ? " · 使用上次成功数据" : ""}</strong></header>
+    <dl class="timing-regime-facts">
+      <div><dt>总仓位上限</dt><dd>${Number(temperature.positionCapPct).toFixed(0)}%</dd></div>
+      <div><dt>VIX</dt><dd>${Number(temperature.vix).toFixed(1)}</dd></div>
+      <div><dt>20 日内跌 5% 的概率</dt><dd>${Number(temperature.drawdownProbabilityPct).toFixed(0)}%（平均 ${Number(temperature.averageProbabilityPct).toFixed(0)}%）</dd></div>
+    </dl>
+    <p class="timing-regime-explanation">VIX 越高、回撤概率比平时高得越多，上限越低。它用来少亏，不能预测涨跌；长期回报通常低于一直持有指数。</p>
+  </section>`;
+}
+
 function renderMarket(market, options) {
   if (!market?.regime || !market?.benchmark) return renderUnavailableMarket(market);
   const definition = marketDefinition(market.id);
@@ -189,7 +205,8 @@ function renderMarket(market, options) {
           <div><dt>有效观察值</dt><dd>${escapeHtml(comparison?.observations || 0)} 个交易日</dd></div>
         </dl>
       </section>
-      <p class="timing-regime-explanation">${escapeHtml(market.regime.summary)} 当前最多考虑把 ${escapeHtml(market.regime.exposureBand)} 的资金放在股票等风险资产，其余保留现金；若信心不足，取区间下限。</p>
+      <p class="timing-regime-explanation">${escapeHtml(market.regime.summary)} 当前最多考虑把 ${escapeHtml(market.regime.exposureBand)} 的资金放在股票等风险资产，${market.temperature?.positionCapPct != null ? "其余保留现金；这个上限来自市场温度，综合得分只用于个股判断。" : "其余保留现金；若信心不足，取区间下限。"}</p>
+      ${renderTemperature(market.temperature)}
       <section aria-labelledby="timing-${escapeHtml(market.id)}-dimensions">
         <header class="timing-dimensions-heading"><div><span>判断依据</span><h4 id="timing-${escapeHtml(market.id)}-dimensions">五项市场证据</h4></div><strong>五项证据随所选区间重新计算 · 总权重 100%</strong></header>
         <div class="timing-dimension-grid">${market.dimensions.map(renderDimension).join("")}</div>

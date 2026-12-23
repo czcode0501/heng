@@ -515,7 +515,9 @@ export function applyManagerExposurePolicy(target, managerId, preferencesValue =
   const preferences = normalizedPreferences(preferencesValue);
   const rawValue = Number(target?.value ?? target?.targetExposurePct ?? 50);
   const riskAdjustment = (preferences.riskCapacity - 50) * 0.22;
-  const value = Math.round(clamp(rawValue + manager.exposureBias + riskAdjustment, manager.exposureFloor, manager.exposureCeiling) * 10) / 10;
+  const managed = clamp(rawValue + manager.exposureBias + riskAdjustment, manager.exposureFloor, manager.exposureCeiling);
+  // 市场温度给出的上限是硬约束，经理偏好和风险预算只能再往下调。
+  const value = Math.round(Math.min(managed, target?.maxExposurePct ?? 100) * 10) / 10;
   const bias = manager.exposureBias === 0 ? "不偏移" : `${manager.exposureBias > 0 ? "+" : "−"}${Math.abs(manager.exposureBias)}pct`;
   return {
     ...target,

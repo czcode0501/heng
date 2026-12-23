@@ -40,6 +40,11 @@ function concentrationIndex(items, keyFor) {
   return [...buckets.values()].reduce((sum, value) => sum + (value / covered) ** 2, 0);
 }
 
+function temperatureCap(market) {
+  const cap = market?.temperature?.positionCapPct;
+  return cap != null && Number.isFinite(Number(cap)) ? clamp(Number(cap), 0, 100) : null;
+}
+
 function signed(value) {
   if (!Number.isFinite(value) || Math.abs(value) < 0.05) return "±0";
   return `${value > 0 ? "+" : "−"}${Math.abs(value).toFixed(1)}`;
@@ -51,6 +56,7 @@ function signed(value) {
  * Market timing is the anchor. An optional per-stock decision score adjusts it,
  * sector rotation deliberately does not (its ranking showed no predictive power), while position/sector concentration
  * can only reduce it. Missing evidence is never replaced by a fabricated 50.
+ * For US holdings the market temperature replaces the timing band and is a hard ceiling.
  */
 export function calculatePortfolioTarget({
   positions = [],
@@ -60,13 +66,16 @@ export function calculatePortfolioTarget({
     .map((position) => ({ ...position, value: Math.max(0, finite(position.value)) }))
     .filter((position) => position.value > 0);
   const totalValue = normalized.reduce((sum, position) => sum + position.value, 0);
+  const timingByMarket = new Map((timingPayload?.markets || []).map((market) => [market.id, market]));
   if (!totalValue) {
+    const cap = temperatureCap(timingByMarket.get("united-states"));
     return {
-      targetExposurePct: 50,
+      targetExposurePct: cap ?? 50,
+      maxExposurePct: cap,
       targetLabel: "建仓后计算组合自适应目标",
-      detailLabel: "需要持仓市值后评估市场、个股与集中度",
+      detailLabel: cap == null ? "需要持仓市值后评估市场、个股与集中度" : `美股市场温度上限 ${cap.toFixed(0)}`,
       breakdown: {
-        marketBasePct: 50,
+        marketBasePct: cap ?? 50,
         stockAdjustmentPct: 0,
         concentrationPenaltyPct: 0,
         timingCoveragePct: 0,
@@ -75,11 +84,16 @@ export function calculatePortfolioTarget({
     };
   }
 
-  const timingByMarket = new Map((timingPayload?.markets || []).map((market) => [market.id, market]));
+  let ceilingWeighted = 0;
+  let usesTemperature = false;
   let marketWeighted = 0;
   let timingCovered = 0;
   for (const position of normalized) {
-    const midpoint = exposureMidpoint(timingByMarket.get(position.marketId)?.regime?.exposureBand);
+    const market = timingByMarket.get(position.marketId);
+    const cap = temperatureCap(market);
+    const midpoint = cap ?? exposureMidpoint(market?.regime?.exposureBand);
+    usesTemperature ||= cap != null;
+    ceilingWeighted += (cap ?? 90) * position.value;
     marketWeighted += (midpoint ?? 50) * position.value;
     if (midpoint != null) timingCovered += position.value;
   }
@@ -104,15 +118,17 @@ export function calculatePortfolioTarget({
   const sectorPenalty = sectorHhi == null ? 0 : clamp(((sectorHhi - 0.4) / 0.6) * 4, 0, 4);
   const concentrationPenalty = clamp(positionPenalty + maxPositionPenalty + sectorPenalty, 0, 16);
 
-  const target = clamp(marketBase + stockAdjustment - concentrationPenalty, 10, 90);
+  const ceiling = ceilingWeighted / totalValue;
+  const target = clamp(marketBase + stockAdjustment - concentrationPenalty, Math.min(10, ceiling), ceiling);
   const missing = [];
   if (stockCoverage < 0.999) missing.push("个股待补");
   const evidenceSuffix = missing.length ? ` · ${missing.join("/")}` : " · 证据完整";
 
   return {
     targetExposurePct: round1(target),
+    maxExposurePct: usesTemperature ? round1(ceiling) : null,
     targetLabel: "组合自适应目标",
-    detailLabel: `基准 ${marketBase.toFixed(0)} · 个股 ${signed(stockAdjustment)} · 集中度 −${concentrationPenalty.toFixed(1)}${evidenceSuffix}`,
+    detailLabel: `${usesTemperature ? "市场温度上限" : "基准"} ${marketBase.toFixed(0)} · 个股 ${signed(stockAdjustment)} · 集中度 −${concentrationPenalty.toFixed(1)}${evidenceSuffix}`,
     breakdown: {
       marketBasePct: round1(marketBase),
       stockAdjustmentPct: round1(stockAdjustment),

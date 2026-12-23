@@ -8,6 +8,8 @@ from copy import deepcopy
 from collections.abc import Iterable
 from datetime import date, timedelta
 
+from market_temperature import apply_temperature_cap
+
 
 DIMENSION_WEIGHTS = {
     "trend": 30,
@@ -527,6 +529,7 @@ def apply_market_timing_range(dashboard: dict, range_id: str = "1m", custom_star
         evidence = market.pop("_evidenceSeries", None)
         history = market.get("benchmark", {}).get("history", []) if market.get("benchmark") else []
         if not evidence or len(history) < 2:
+            apply_temperature_cap(market)
             market["analysisWindow"] = {"range": range_id, "isRangeAware": False}
             continue
         requested_start = _requested_start(history, range_id, custom_start)
@@ -536,6 +539,7 @@ def apply_market_timing_range(dashboard: dict, range_id: str = "1m", custom_star
         dimensions = _range_dimensions(market["id"], selected)
         market["dimensions"] = dimensions
         market["regime"] = _regime(dimensions)
+        apply_temperature_cap(market)
         market["analysisWindow"] = {
             "range": range_id,
             "requestedStart": requested_start,

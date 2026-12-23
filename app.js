@@ -562,6 +562,7 @@ function customPortfolioTarget(portfolio) {
   });
   return applyManagerExposurePolicy({
     value: target.targetExposurePct,
+    maxExposurePct: target.maxExposurePct,
     label: target.detailLabel,
     breakdown: target.breakdown,
   }, portfolio.managerId, portfolio);

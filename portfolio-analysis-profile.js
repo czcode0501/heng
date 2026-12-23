@@ -126,6 +126,7 @@ function profileMarketTiming(payload) {
           rawSummary: market.regime.rawSummary || market.regime.summary,
           score,
           ...timingRegime(score),
+          ...(market.temperature?.positionCapPct != null ? { exposureBand: market.regime.exposureBand } : {}),
           confidence: dispersion <= 12 ? "高" : dispersion <= 24 ? "中" : "低",
           summary: strongest && weakest ? `${strongest.title}提供主要支撑，${weakest.title}是当前主要约束。` : market.regime.summary,
         },

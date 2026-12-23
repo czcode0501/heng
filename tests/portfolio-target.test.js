@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { calculatePortfolioTarget } from "../portfolio-target.js";
+import { applyManagerExposurePolicy } from "../portfolio-managers.js";
 
 const timing = {
   markets: [
@@ -71,4 +72,27 @@ test("sector rotation ranking never changes the exposure target", () => {
 
   assert.deepEqual(withRanking(95), withRanking(5));
   assert.doesNotMatch(withRanking(95).detailLabel, /板块/);
+});
+
+test("market temperature is a hard ceiling for US exposure", () => {
+  const temperatureTiming = (cap) => ({ markets: [{ id: "united-states", regime: { exposureBand: "60%–80%" }, temperature: { positionCapPct: cap } }] });
+  const positions = Array.from({ length: 8 }, (_, index) => ({ symbol: `S${index}`, marketId: "united-states", value: 10, stockScore: 95 }));
+  const capped = calculatePortfolioTarget({ positions, timingPayload: temperatureTiming(42) });
+  const weak = calculatePortfolioTarget({ positions: positions.map((item) => ({ ...item, stockScore: 20 })), timingPayload: temperatureTiming(42) });
+  const fallback = calculatePortfolioTarget({ positions, timingPayload: temperatureTiming(null) });
+
+  assert.equal(capped.targetExposurePct, 42);
+  assert.equal(capped.maxExposurePct, 42);
+  assert.match(capped.detailLabel, /市场温度上限 42/);
+  assert.ok(weak.targetExposurePct < 42);
+  assert.equal(calculatePortfolioTarget({ positions, timingPayload: temperatureTiming(6) }).targetExposurePct, 6);
+  assert.equal(calculatePortfolioTarget({ positions: [], timingPayload: temperatureTiming(42) }).targetExposurePct, 42);
+  assert.equal(fallback.maxExposurePct, null);
+  assert.equal(fallback.breakdown.marketBasePct, 70);
+});
+
+test("manager bias and risk budget cannot lift exposure above the market temperature", () => {
+  const target = { value: 40, maxExposurePct: 42, label: "市场温度上限 42" };
+  assert.equal(applyManagerExposurePolicy(target, "buffett", { targetReturn: 12, riskCapacity: 100 }).value, 42);
+  assert.ok(applyManagerExposurePolicy(target, "graham", { targetReturn: 12, riskCapacity: 10 }).value < 40);
 });

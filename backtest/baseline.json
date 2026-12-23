@@ -17,7 +17,11 @@
       "stocks.buy_f63_minus_baseline": 0.027573236496682613,
       "stocks.composite_spearman_f63": -0.019561645608095098,
       "stocks.plan_per_day_minus_hold": 0.00015748205264259777,
-      "stocks.median_reward_to_risk": 0.3148770780390289
+      "stocks.median_reward_to_risk": 0.3148770780390289,
+      "temperature.us.cagr": 0.10323547865886629,
+      "temperature.us.sharpe": 0.8641388785135857,
+      "temperature.us.max_drawdown": -0.19350782609393846,
+      "temperature.us.cagr_vs_constant": -0.011456420541940515
     },
     "createdAt": "2026-10-23T19:27:24",
     "commit": "bcbd029",
@@ -41,7 +45,11 @@
       "stocks.buy_f63_minus_baseline": 0.032623271836114416,
       "stocks.composite_spearman_f63": -0.06066805011757896,
       "stocks.plan_per_day_minus_hold": -6.0744344869458674e-05,
-      "stocks.median_reward_to_risk": 0.31599695792219695
+      "stocks.median_reward_to_risk": 0.31599695792219695,
+      "temperature.us.cagr": 0.0903858987801438,
+      "temperature.us.sharpe": 0.7901479859576577,
+      "temperature.us.max_drawdown": -0.17608584810403094,
+      "temperature.us.cagr_vs_constant": -0.022161444768066252
     },
     "createdAt": "2026-10-23T19:28:39",
     "commit": "bcbd029",

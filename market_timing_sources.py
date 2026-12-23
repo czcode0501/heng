@@ -14,6 +14,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from market_data_hub import describe_us_source, get_baostock_series, get_yfinance_series
+from market_temperature import get_market_temperature
 from market_timing import build_china_market, build_us_market
 
 
@@ -140,7 +141,9 @@ def _fetch_us_yfinance(force: bool = False) -> dict[str, list[dict]]:
 def fetch_us_market(force: bool = False) -> dict:
     series = _fetch_us_yfinance(force=force)
     source = {**describe_us_source(US_SERIES.values()), "isFallback": False}
-    return build_us_market(series, source)
+    market = build_us_market(series, source)
+    market["temperature"] = get_market_temperature()
+    return market
 
 
 def has_fresh_market_timing_dashboard(cache_path: Path | None = None) -> bool:

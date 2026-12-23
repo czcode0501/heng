@@ -90,6 +90,12 @@ def load_us(refresh: bool = False) -> dict[str, list[dict]]:
     return _cached("us_daily", lambda: _fetch_us(symbols, "2008-01-01"), refresh)
 
 
+def load_us_temperature(refresh: bool = False) -> dict[str, list[dict]]:
+    from market_temperature import fetch_history
+
+    return _cached("us_temperature", fetch_history, refresh)
+
+
 def _fetch_cn_isolated(codes: list[str], start: str, *, attempts: int = 3, timeout: int = 180) -> dict[str, list[dict]]:
     """Run the BaoStock download in a child process with a timeout and retries.
 

@@ -1,4 +1,4 @@
-"""Command line: python -m backtest [--quick] [--suite timing,rotation,stocks] [--check] [--update-baseline]."""
+"""Command line: python -m backtest [--quick] [--suite timing,temperature,rotation,stocks] [--check] [--update-baseline]."""
 
 from __future__ import annotations
 
@@ -13,11 +13,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from backtest import data, report, rotation, stocks, timing  # noqa: E402
+from backtest import data, report, rotation, stocks, temperature, timing  # noqa: E402
 
 # 每隔多少个交易日取一个决策点。快速模式用于日常改模型后的自检，完整模式用于正式结论。
 STEPS = {"full": {"timing": 5, "rotation": 5, "stocks": 10}, "quick": {"timing": 20, "rotation": 20, "stocks": 40}}
-SUITES = ("timing", "rotation", "stocks")
+SUITES = ("timing", "temperature", "rotation", "stocks")
 
 
 def git_state() -> dict:
@@ -32,7 +32,7 @@ def git_state() -> dict:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="backtest", description="衡策决策模型的逐点历史回放")
     parser.add_argument("--quick", action="store_true", help="稀疏采样，几分钟内完成；用于改模型后的日常自检")
-    parser.add_argument("--suite", default=",".join(SUITES), help="要报告的套件：timing,rotation,stocks（依赖会自动运行）")
+    parser.add_argument("--suite", default=",".join(SUITES), help="要报告的套件：timing,temperature,rotation,stocks（依赖会自动运行）")
     parser.add_argument("--refresh-data", action="store_true", help="重新下载历史数据（默认使用 24 小时内的本地缓存）")
     parser.add_argument("--check", action="store_true", help="任一指标相对基线退步超出容差时以退出码 1 结束")
     parser.add_argument("--update-baseline", action="store_true", help="把本次结果写入 backtest/baseline.json（需提交）")
@@ -47,7 +47,7 @@ def main(argv: list[str] | None = None) -> int:
     needed = set(requested)
     if "stocks" in needed:
         needed.add("rotation")
-    if "rotation" in needed:
+    if needed & {"rotation", "temperature"}:
         needed.add("timing")
     steps = STEPS[mode]
     started = time.time()
@@ -68,7 +68,9 @@ def main(argv: list[str] | None = None) -> int:
             "us": timing.evaluate("us", timing_rows, subset_us["^GSPC"]),
             "cn": timing.evaluate("cn", timing.replay("cn", cn, steps["timing"]), cn["sh.000300"]),
         }
-    rotation_result = None
+    if "temperature" in needed:
+        print("[backtest] 市场温度回放…", flush=True)
+        results["temperature"] = temperature.run(data.load_us_temperature(refresh=args.refresh_data), timing_rows)
     if "rotation" in needed:
         print("[backtest] 板块轮动回放…", flush=True)
         symbols = {"SPY"} | {s["symbol"] for s in rotation.US_SECTORS}
@@ -84,6 +86,9 @@ def main(argv: list[str] | None = None) -> int:
     if "timing" in requested:
         metrics.update(timing.key_metrics(results["timing"]))
         sections.append(timing.markdown(results["timing"]))
+    if "temperature" in requested:
+        metrics.update(temperature.key_metrics(results["temperature"]))
+        sections.append(temperature.markdown(results["temperature"]))
     if "rotation" in requested:
         metrics.update(rotation.key_metrics(results["rotation"]))
         sections.append(rotation.markdown(results["rotation"]))

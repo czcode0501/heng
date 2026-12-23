@@ -776,6 +776,7 @@ td { padding: 14px 16px; border-top: 1px solid var(--border); text-align: right;
 .timing-regime-facts dt { color: var(--muted); }
 .timing-regime-facts dd { margin-top: 4px; font-weight: 800; }
 .timing-regime-explanation { margin: 12px 0 0; padding: 10px 12px; color: var(--muted); background: var(--market-soft); border-radius: 5px; font-size: 10px; line-height: 1.55; }
+.timing-temperature .timing-regime-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 10px; }
 .timing-dimensions-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-top: 20px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
 .timing-dimensions-heading span { color: var(--market-accent); font-size: 9px; font-weight: 800; letter-spacing: .14em; }
 .timing-dimensions-heading h4 { margin: 4px 0 0; font-size: 13px; }
