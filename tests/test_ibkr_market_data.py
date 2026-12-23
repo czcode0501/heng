@@ -173,6 +173,11 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(attempts, [(7497, 77), (7497, 78)])
         self.assertEqual(session.status()["clientId"], 78)
 
+    def test_missing_ibapi_package_falls_back_instead_of_crashing(self):
+        with patch.dict("sys.modules", {"ibapi": None, "ibapi.client": None, "ibapi.contract": None}):
+            with self.assertRaises(IbkrUnavailable):
+                ibkr_market_data._Session().historical_bars({"symbol": "SPY"}, duration="2 Y", bar_size="1 day", what_to_show="TRADES")
+
     def test_remote_hosts_are_rejected(self):
         session = ibkr_market_data._Session()
         with patch.dict("os.environ", {"IBKR_HOST": "203.0.113.5"}):

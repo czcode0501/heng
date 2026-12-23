@@ -21,7 +21,11 @@
       "temperature.us.cagr": 0.10323547865886629,
       "temperature.us.sharpe": 0.8641388785135857,
       "temperature.us.max_drawdown": -0.19350782609393846,
-      "temperature.us.cagr_vs_constant": -0.011456420541940515
+      "temperature.us.cagr_vs_constant": -0.011456420541940515,
+      "ruler.fund.top_error": 0.06,
+      "ruler.fund.bottom_error": 0.06,
+      "ruler.stock.top_error": 0.04,
+      "ruler.stock.bottom_error": 0.05
     },
     "createdAt": "2026-10-23T19:27:24",
     "commit": "bcbd029",
@@ -49,7 +53,11 @@
       "temperature.us.cagr": 0.0903858987801438,
       "temperature.us.sharpe": 0.7901479859576577,
       "temperature.us.max_drawdown": -0.17608584810403094,
-      "temperature.us.cagr_vs_constant": -0.022161444768066252
+      "temperature.us.cagr_vs_constant": -0.022161444768066252,
+      "ruler.fund.top_error": 0.06,
+      "ruler.fund.bottom_error": 0.06,
+      "ruler.stock.top_error": 0.04,
+      "ruler.stock.bottom_error": 0.05
     },
     "createdAt": "2026-10-23T19:28:39",
     "commit": "bcbd029",

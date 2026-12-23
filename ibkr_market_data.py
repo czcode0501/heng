@@ -292,9 +292,10 @@ class _Session:
             return self._client
 
     def historical_bars(self, spec: dict, *, duration: str, bar_size: str, what_to_show: str) -> list:
+        # 先取连接：未安装 ibapi 时由它抛出 IbkrUnavailable，行情才会改用 Yahoo。
+        client = self.client()
         from ibapi.contract import Contract
 
-        client = self.client()
         contract = Contract()
         for field, value in spec.items():
             setattr(contract, field, value)

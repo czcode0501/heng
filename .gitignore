@@ -2,6 +2,7 @@ node_modules/
 .venv/
 dist/
 .cache/
+.local/
 .playwright-cli/
 output/
 coverage/

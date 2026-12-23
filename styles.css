@@ -777,6 +777,26 @@ td { padding: 14px 16px; border-top: 1px solid var(--border); text-align: right;
 .timing-regime-facts dd { margin-top: 4px; font-weight: 800; }
 .timing-regime-explanation { margin: 12px 0 0; padding: 10px 12px; color: var(--muted); background: var(--market-soft); border-radius: 5px; font-size: 10px; line-height: 1.55; }
 .timing-temperature .timing-regime-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 10px; }
+.ruler-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 12px; margin-top: 16px; }
+.price-ruler { container-type: inline-size; min-width: 0; padding: 16px; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 13px; line-height: 1.6; }
+.analysis-content .price-ruler { margin: 16px 0; }
+.price-ruler header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin-bottom: 12px; }
+.price-ruler h4 { margin: 0; font-size: 15px; }
+.price-ruler header span, .price-ruler small { color: var(--muted); font-size: 12px; }
+.price-ruler p { margin: 10px 0; }
+.price-ruler ul { margin: 10px 0; padding-left: 18px; }
+.ruler-track { position: relative; height: 8px; background: linear-gradient(90deg, var(--track), var(--market-us)); border-radius: 4px; }
+.ruler-track i { position: absolute; top: -4px; width: 4px; height: 16px; background: var(--text); border: 2px solid var(--surface); border-radius: 4px; box-sizing: content-box; transform: translateX(-50%); }
+.ruler-scale { display: flex; justify-content: space-between; margin-top: 8px; color: var(--muted); font-size: 12px; }
+.ruler-scale strong { color: var(--text); font-size: 13px; }
+.ruler-levels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 12px 0; }
+@container (min-width: 600px) { .ruler-levels { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.ruler-levels div { min-width: 0; padding: 10px; background: var(--surface-raised); border-radius: 6px; }
+.ruler-levels dt { color: var(--muted); font-size: 12px; }
+.ruler-levels dd { margin: 2px 0; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ruler-levels em { margin-left: 6px; font-size: 12px; font-style: normal; }
+.price-ruler .ruler-holding { padding: 10px 12px; background: var(--accent-soft); border-radius: 6px; }
+.price-ruler summary { min-height: 24px; color: var(--muted); cursor: pointer; }
 .timing-dimensions-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-top: 20px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
 .timing-dimensions-heading span { color: var(--market-accent); font-size: 9px; font-weight: 800; letter-spacing: .14em; }
 .timing-dimensions-heading h4 { margin: 4px 0 0; font-size: 13px; }

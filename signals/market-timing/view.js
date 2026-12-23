@@ -207,6 +207,7 @@ function renderMarket(market, options) {
       </section>
       <p class="timing-regime-explanation">${escapeHtml(market.regime.summary)} 当前最多考虑把 ${escapeHtml(market.regime.exposureBand)} 的资金放在股票等风险资产，${market.temperature?.positionCapPct != null ? "其余保留现金；这个上限来自市场温度，综合得分只用于个股判断。" : "其余保留现金；若信心不足，取区间下限。"}</p>
       ${renderTemperature(market.temperature)}
+      ${market.rulers?.length ? `<div class="ruler-grid">${market.rulers.map((ruler) => renderPriceRuler(ruler, { title: ruler.symbol === "SPY" ? "标普 500（SPY）" : ruler.symbol === "QQQ" ? "纳指 100（QQQ）" : ruler.symbol })).join("")}</div>` : ""}
       <section aria-labelledby="timing-${escapeHtml(market.id)}-dimensions">
         <header class="timing-dimensions-heading"><div><span>判断依据</span><h4 id="timing-${escapeHtml(market.id)}-dimensions">五项市场证据</h4></div><strong>五项证据随所选区间重新计算 · 总权重 100%</strong></header>
         <div class="timing-dimension-grid">${market.dimensions.map(renderDimension).join("")}</div>
@@ -258,4 +259,5 @@ export function renderMarketTimingWorkspace(payload, options = {}) {
     <section class="timing-market-grid" aria-label="中国股票与美国股票市场择时">${markets.map((market) => renderMarket(market, activeOptions)).join("")}</section>
     <p class="timing-license-note">默认免费源适合本地研究和个人使用。开源项目若进行商业化公开数据再分发，应按部署场景接入获得授权的数据供应商。</p>`;
 }
+import { renderPriceRuler } from "../price-ruler/view.js";
 import { SIGNAL_TIME_RANGES, renderSignalTimeRangeControl, signalTimeRangeLabel } from "../time-range.js";

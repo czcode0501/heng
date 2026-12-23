@@ -25,6 +25,7 @@ from sector_constituents import SECTOR_CONSTITUENTS, SECTOR_TITLES, build_sector
 from macro_data import get_macro_dashboard
 from market_timing import apply_market_timing_range
 from market_timing_sources import get_market_timing_dashboard
+from price_ruler import get_price_ruler, run_daily_recorder
 from fx_rates import get_usd_cny_rate
 from ibkr_market_data import IbkrUnavailable, fetch_ibkr_bars, ibkr_contract_spec
 from market_data_hub import get_yfinance_latest_series, series_sources
@@ -688,6 +689,9 @@ class MarketDataHandler(BaseHTTPRequestHandler):
                 )
                 self.send_json(200, {"data": data})
                 return
+            if parsed.path == "/api/price-ruler":
+                self.send_json(200, {"data": get_price_ruler(params.get("symbol", [""])[0])})
+                return
             if parsed.path == "/api/company-research":
                 data = get_company_research(
                     params.get("market", [""])[0],
@@ -850,6 +854,7 @@ class MarketDataHandler(BaseHTTPRequestHandler):
 def main() -> None:
     server = ThreadingHTTPServer(("127.0.0.1", 8000), MarketDataHandler)
     print("Quant Desk data API: http://127.0.0.1:8000")
+    threading.Thread(target=run_daily_recorder, daemon=True).start()
     server.serve_forever()
 
 

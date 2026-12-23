@@ -212,6 +212,7 @@ const capitalConstituentRequests = new Map();
 let activeAnalysisResult = null;
 let activeAnalysisPayload = null;
 const analysisPayloadCache = new Map();
+const priceRulers = new Map();
 let activeCompanyResearch = null;
 let activeCompanyAnalysisTab = "market";
 let companyResearchRefreshTimer;
@@ -1837,6 +1838,10 @@ function renderStockAnalysis(payload) {
     holdingDays: analysisHoldingDays,
     chartRange: analysisChartRange,
     context: decisionContext,
+    ruler: priceRulers.get(activeAnalysisResult?.providerSymbol),
+    rulerHolding: decisionContext.position
+      ? { cost: decisionContext.position.averageCost ?? decisionContext.position.cost }
+      : null,
   });
   elements.analysisContent.innerHTML = renderCompanyAnalysisShell({
     marketMarkup,
@@ -1950,6 +1955,21 @@ function queueHoldingPeriodDecision(profile, immediate = false) {
   }, 140);
 }
 
+async function loadPriceRuler(result, requestId) {
+  const symbol = result.providerSymbol;
+  if (result.currency !== "USD") return;
+  if (priceRulers.get(symbol)?.position == null) priceRulers.set(symbol, { status: "loading" });
+  try {
+    const response = await fetch(`/api/price-ruler?${new URLSearchParams({ symbol })}`);
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload?.error?.message || "顶底尺子读取失败");
+    priceRulers.set(symbol, payload.data);
+  } catch (error) {
+    priceRulers.set(symbol, { status: "error", position: null, issue: error.message });
+  }
+  if (requestId === analysisRequestId && activeAnalysisPayload) renderStockAnalysis(activeAnalysisPayload);
+}
+
 async function openStockAnalysis(result, focusSelector = "", options = {}) {
   const requestId = ++analysisRequestId;
   window.clearTimeout(companyResearchRefreshTimer);
@@ -1978,6 +1998,7 @@ async function openStockAnalysis(result, focusSelector = "", options = {}) {
   if (!elements.analysisDialog.open) elements.analysisDialog.showModal();
 
   loadCompanyResearch(result, requestId);
+  loadPriceRuler(result, requestId);
 
   const contextRefresh = signalPreloader.load()
     .then((bootstrap) => hydrateSignalWorkspaces(bootstrap.workspaces))

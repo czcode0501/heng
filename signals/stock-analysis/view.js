@@ -1,3 +1,4 @@
+import { renderPriceRuler } from "../price-ruler/view.js";
 import { getTrendPresentation } from "../../search-flow.js";
 import { renderTechnicalChart } from "../micro-data/view.js";
 import {
@@ -327,7 +328,8 @@ export function renderStockAnalysisMarkup(payload, options = {}) {
     indicatorConfig: chart.indicatorConfig || {},
     dataWindow: chart.dataWindow || {},
   };
-  return `${renderBeginnerDecision(payload, { ...options, holdingPeriod })}
+  return `${renderPriceRuler(options.ruler, { holding: options.rulerHolding })}
+  ${renderBeginnerDecision(payload, { ...options, holdingPeriod })}
   <details class="stock-raw-data-mode">
     <summary><span><strong>原始行情与完整指标</strong><small>技术指标、K线、VRVP 与样本区间</small></span><em>展开</em></summary>
     <div class="stock-raw-data-content">
