@@ -8,7 +8,7 @@ import trade_plan
 def ruler(symbol, position=50, trend="up", zone="middle"):
     return {
         "status": "live", "symbol": symbol, "asOf": "2026-12-23", "close": 100.0, "position": position, "zone": {"id": zone}, "trend": trend,
-        "top": {"usual": {"price": 130.0}, "strong": {"price": 160.0}}, "bottom": {"usual": {"price": 80.0}, "severe": {"price": 70.0}},
+        "top": {"usual": {"price": 130.0}, "strong": {"price": 160.0}}, "bottom": {"usual": {"price": 80.0}, "severe": {"price": 70.0}, "extreme": {"price": 60.0}},
         "warningDropPct": 15, "dropChancePct": 30, "fromHighPct": -5.0, "fromLowPct": 20.0, "backtest": {}, "record": None,
     }
 

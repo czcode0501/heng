@@ -4,7 +4,7 @@ export const TRADE_PLAN_STORAGE_KEY = "quant-desk.trade-plans.v1";
 const positive = (value) => Number.isFinite(Number(value)) && Number(value) > 0;
 
 function isValidPlan(plan) {
-  return /^\d{4}-\d{2}-\d{2}$/.test(plan?.asOf || "") && positive(plan.close) && positive(plan.reviewPrice) && positive(plan.waitDays)
+  return /^\d{4}-\d{2}-\d{2}$/.test(plan?.asOf || "") && positive(plan.close) && positive(plan.reviewPrice) && positive(plan.extremePrice) && positive(plan.waitDays)
     && Array.isArray(plan.entries) && plan.entries.length > 0 && plan.entries.every(({ price, sharePct }) => positive(price) && positive(sharePct))
     && Array.isArray(plan.exits) && plan.exits.every(positive);
 }
@@ -27,8 +27,8 @@ export function saveLockedPlans(storage, plans) {
   }
 }
 
-export function lockPlan({ asOf, close, waitDays, entries, exits, reviewPrice }) {
-  return { asOf, close, waitDays, entries, exits, reviewPrice };
+export function lockPlan({ asOf, close, waitDays, entries, exits, reviewPrice, extremePrice }) {
+  return { asOf, close, waitDays, entries, exits, reviewPrice, extremePrice };
 }
 
 /** 用锁定日之后真实到过的最高、最低价核对计划。`since` 与当前复权口径一致，拆股后按比例换算。 */
@@ -48,6 +48,7 @@ export function lockedPlanProgress(lock, since) {
     })),
     exits: lock.exits.map((price) => ({ price: at(price), reached: since.high != null && since.high >= at(price) })),
     review: { price: at(lock.reviewPrice), reached: reachedLow(lock.reviewPrice) },
+    extreme: { price: at(lock.extremePrice), reached: reachedLow(lock.extremePrice) },
     daysLeft: Math.max(0, lock.waitDays - since.sessions),
   };
 }

@@ -58,6 +58,7 @@ def build_plan(stock: dict, market: dict | None, sector: dict | None, sector_tit
         "entries": [{"price": round(price, 2), "sharePct": round(100 / batches)} for price in prices[:batches]],
         "exits": [stock["top"]["usual"]["price"], stock["top"]["strong"]["price"]],
         "reviewPrice": stock["bottom"]["severe"]["price"],
+        "extremePrice": stock["bottom"]["extreme"]["price"],
         "bottoms": [stock["bottom"]["usual"]["price"], stock["bottom"]["severe"]["price"]],
         "warningDropPct": stock["warningDropPct"],
         "dropChancePct": None if stock["symbol"] in FUNDS else stock["dropChancePct"],

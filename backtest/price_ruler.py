@@ -57,7 +57,7 @@ def evaluate(data) -> dict:
             scored.append(pd.DataFrame({
                 "group": group, "symbol": rows["symbol"], "volatility": rows["volatility"],
                 "top50": rows["up"] <= table["up"][49], "top80": rows["up"] <= table["up"][79],
-                "bottom50": rows["down"] >= down[49], "bottom80": rows["down"] >= down[19],
+                "bottom50": rows["down"] >= down[49], "bottom80": rows["down"] >= down[19], "bottom95": rows["down"] >= down[4],
                 "chance": np.searchsorted(down, limit, side="right") / len(down),
                 "dropped": rows["down"].to_numpy() <= limit,
             }))
@@ -67,7 +67,7 @@ def evaluate(data) -> dict:
         bands = rows.groupby(pd.cut(rows["chance"], [-0.01, 0.1, 0.2, 0.3, 0.4, 1]), observed=True)
         summary[group] = {
             "from": str(FIRST_YEAR), "samples": len(rows), "symbols": int(rows["symbol"].nunique()),
-            **{f"{key}Pct": round(float(rows[key].mean()) * 100) for key in ("top50", "top80", "bottom50", "bottom80")},
+            **{f"{key}Pct": round(float(rows[key].mean()) * 100) for key in ("top50", "top80", "bottom50", "bottom80", "bottom95")},
             "dropChance": [{"predictedPct": round(float(b["chance"].mean()) * 100), "actualPct": round(float(b["dropped"].mean()) * 100), "samples": len(b)} for _, b in bands],
         }
     return summary
@@ -86,10 +86,10 @@ def key_metrics(result: dict) -> dict:
 
 def markdown(result: dict) -> str:
     names = {"stock": "个股", "fund": "指数 / 行业基金"}
-    lines = ["## 顶底尺子（未来 63 个交易日的上下范围）", "", "每年只用之前年份的数据制表；目标：“一般”50%，“较强 / 较差”80%。", "",
-             "| 分组 | 样本 | 没超过一般顶部 | 没超过较强顶部 | 没跌破一般底部 | 没跌破较差底部 |", "|---|---:|---:|---:|---:|---:|"]
+    lines = ["## 顶底尺子（未来 63 个交易日的上下范围）", "", "每年只用之前年份的数据制表；目标：“一般”50%，“较强 / 较差”80%，“极端”95%。", "",
+             "| 分组 | 样本 | 没超过一般顶部 | 没超过较强顶部 | 没跌破一般底部 | 没跌破较差底部 | 没跌破极端底部 |", "|---|---:|---:|---:|---:|---:|---:|"]
     for group, row in result.items():
-        lines.append(f"| {names[group]} | {row['samples']} | {row['top50Pct']}% | {row['top80Pct']}% | {row['bottom50Pct']}% | {row['bottom80Pct']}% |")
+        lines.append(f"| {names[group]} | {row['samples']} | {row['top50Pct']}% | {row['top80Pct']}% | {row['bottom50Pct']}% | {row['bottom80Pct']}% | {row['bottom95Pct']}% |")
     lines += ["", "| 分组 | 预计先跌 15% 的概率 | 实际发生 | 样本 |", "|---|---:|---:|---:|"]
     for group, row in result.items():
         lines += [f"| {names[group]} | {b['predictedPct']}% | {b['actualPct']}% | {b['samples']} |" for b in row["dropChance"]]

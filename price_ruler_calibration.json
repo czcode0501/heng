@@ -418,7 +418,8 @@
    "top50Pct": 47,
    "top80Pct": 74,
    "bottom50Pct": 44,
-   "bottom80Pct": 74
+   "bottom80Pct": 74,
+   "bottom95Pct": 93
   },
   "stock": {
    "from": "2014",
@@ -427,7 +428,8 @@
    "top50Pct": 48,
    "top80Pct": 76,
    "bottom50Pct": 44,
-   "bottom80Pct": 75
+   "bottom80Pct": 75,
+   "bottom95Pct": 93
   }
  }
 }

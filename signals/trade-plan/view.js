@@ -4,6 +4,7 @@ const TRENDS = { up: "向上", down: "向下", mixed: "不明" };
 const ENVIRONMENTS = { cold: "环境偏冷", hot: "环境偏热", normal: "环境适中" };
 const ORDINALS = ["第一批", "第二批", "第三批"];
 const SINGLE_STOCK_CAP = 0.1;
+const CRASH_DROP = 0.35; // 2020 年 2–3 月标普 500 的跌幅
 
 function escapeHtml(value) {
   return String(value ?? "")
@@ -85,7 +86,7 @@ const sharesText = (budget, index) => (budget.known && budget.affordable && budg
 function renderFreshSteps(plan, budget) {
   const entries = plan.entries.map((entry, index) => `<li><span>${ORDINALS[index]} · ${entry.sharePct}%</span><strong>${money(entry.price)}${index ? ` <em>${change(entry.price, plan.close)}</em>` : " <em>现价附近</em>"}</strong><small>${index ? `等 ${plan.waitDays} 个交易日；没等到就按当时价格买` : "现在就可以买"}${sharesText(budget, index)}</small></li>`).join("");
   const exits = plan.exits.map((price, index) => `<li><span>${index ? "较强" : "一般"}顶部</span><strong>${money(price)} <em>${change(price, plan.close)}</em></strong><small>${index ? "约五分之一会碰到" : "约一半会碰到"}</small></li>`).join("");
-  return { entries, exits, review: `<li><span>较差底部</span><strong>${money(plan.reviewPrice)} <em>${change(plan.reviewPrice, plan.close)}</em></strong><small>到了先检查买入理由，不自动割肉</small></li>` };
+  return { entries, exits, review: `<li><span>较差底部</span><strong>${money(plan.reviewPrice)} <em>${change(plan.reviewPrice, plan.close)}</em></strong><small>到了先检查买入理由，不自动割肉</small></li><li><span>极端底部</span><strong>${money(plan.extremePrice)} <em>${change(plan.extremePrice, plan.close)}</em></strong><small>约二十分之一会碰到，仍不是最低点</small></li>` };
 }
 
 function renderLockedSteps(progress) {
@@ -99,7 +100,8 @@ function renderLockedSteps(progress) {
   return {
     entries: progress.entries.map((entry, index) => item(`${ORDINALS[index]} · ${entry.sharePct}%`, entry.price, notes[entry.state](entry.price), entry.state)).join(""),
     exits: progress.exits.map(({ price, reached }, index) => item(`${index ? "较强" : "一般"}顶部`, price, reached ? "已经到过，可以想想要不要落袋一部分" : `还没到，离现价 ${change(price, progress.latest)}`, reached ? "reached" : "waiting")).join(""),
-    review: item("较差底部", progress.review.price, progress.review.reached ? "已经跌到：先看财报和新闻，确认买入理由还在" : `还没到，离现价 ${change(progress.review.price, progress.latest)}`, progress.review.reached ? "alert" : "waiting"),
+    review: item("较差底部", progress.review.price, progress.review.reached ? "已经跌到：先看财报和新闻，确认买入理由还在" : `还没到，离现价 ${change(progress.review.price, progress.latest)}`, progress.review.reached ? "alert" : "waiting")
+      + item("极端底部", progress.extreme.price, progress.extreme.reached ? "已经跌到：很可能是市场暴跌或公司出了问题" : `还没到，离现价 ${change(progress.extreme.price, progress.latest)}`, progress.extreme.reached ? "alert" : "waiting"),
   };
 }
 
@@ -109,11 +111,20 @@ function holdingLine(plan, cost) {
   return `<p class="plan-holding"><strong>你的成本 ${money(cost)}，按收盘价现在 ${at(plan.close)}。</strong>涨到一般顶部是 ${at(plan.exits[0])}；跌到一般底部是 ${at(plan.bottoms[0])}，较差底部是 ${at(plan.bottoms[1])}。</p>`;
 }
 
+/** 买之前先看到暴跌时的损失；没有组合金额时只提醒，不编数字。 */
+export function crashWarning(sizing) {
+  const invested = Number(sizing?.capital) * Number(sizing?.currentExposurePct) / 100;
+  const loss = invested > 0
+    ? `如果现有持仓像 2020 年那样整体再跌 35%，会亏约 ${(invested * CRASH_DROP).toLocaleString("zh-CN", { maximumFractionDigits: 0 })} ${escapeHtml(sizing.currency || "CNY")}，占总资金 ${(Number(sizing.currentExposurePct) * CRASH_DROP).toFixed(0)}%。`
+    : "";
+  return `<p class="plan-crash"><strong>市场暴跌时，所有股票会一起跌破这些价位，而且事前看不出来。</strong>${loss}真正能保护你的是仓位别太重，并留一些现金。</p>`;
+}
+
 function accuracyText({ backtest, record, waitDays }) {
   const live = !record ? "这次的判断没有存档成功。"
     : record.scored ? `实际打分 ${record.scored} 次：${record.topHeldPct}% 没超过较强顶部，${record.bottomHeldPct}% 没跌破较差底部。`
       : `已存档 ${record.saved} 次判断，满 ${waitDays} 个交易日后自动打分。`;
-  return `${escapeHtml(backtest.from)} 年以来的回放：${backtest.top80Pct}% 没超过较强顶部，${backtest.bottom80Pct}% 没跌破较差底部，目标都是 80%。${live}`;
+  return `${escapeHtml(backtest.from)} 年以来的回放：${backtest.top80Pct}% 没超过较强顶部，${backtest.bottom80Pct}% 没跌破较差底部，目标都是 80%；${backtest.bottom95Pct}% 没跌破极端底部，目标 95%。${live}`;
 }
 
 export function renderTradePlan(plan, { position = null, sizing = null, lock = null } = {}) {
@@ -143,6 +154,7 @@ export function renderTradePlan(plan, { position = null, sizing = null, lock = n
       <div><h4>离场提醒</h4><ol>${steps.exits}</ol><p>到价不等于该卖。历史上到价就分批卖，1 年平均回报会少约四成。</p></div>
       <div><h4>重新检查</h4><ol>${steps.review}</ol></div>
     </div>
+    ${crashWarning(sizing)}
     ${holdingLine(plan, position?.averageCost ?? position?.cost)}
     <ul class="plan-facts">
       ${budgetText ? `<li>${budgetText}</li>` : ""}

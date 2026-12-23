@@ -27,7 +27,7 @@ class RulerModelTests(unittest.TestCase):
 
     def test_levels_are_ordered_around_the_close(self):
         ruler = model.build_ruler("AMD", history())
-        prices = [ruler["bottom"]["severe"], ruler["bottom"]["usual"], {"price": ruler["close"]}, ruler["top"]["usual"], ruler["top"]["strong"]]
+        prices = [ruler["bottom"]["extreme"], ruler["bottom"]["severe"], ruler["bottom"]["usual"], {"price": ruler["close"]}, ruler["top"]["usual"], ruler["top"]["strong"]]
         self.assertEqual([p["price"] for p in prices], sorted(p["price"] for p in prices))
         self.assertTrue(0 <= ruler["position"] <= 100)
         self.assertTrue(0 <= ruler["dropChancePct"] <= 100)

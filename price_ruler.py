@@ -2,7 +2,8 @@
 
 - 位置（0–100）：价格偏离 200 日均线的程度，在自己过去 5 年里的排位。只描述现在，不预测涨跌。
 - 潜在顶部 / 底部：历史上 63 个交易日内碰到的最高 / 最低价，按该标的自己的波动折算。
-  “一般”约一半情况会碰到，“较强 / 较差”约五分之一会碰到。
+  “一般”约一半情况会碰到，“较强 / 较差”约五分之一会碰到，“极端底部”约二十分之一会碰到。
+  失守会集中发生：市场暴跌时几乎所有股票会同时跌穿，这些价位都不是最低点。
 
 折算表由 `python -m backtest --suite ruler` 的数据生成，见 price_ruler_calibration.json。
 回放显示位置高低几乎不改变之后的上下空间，因此范围只由波动决定，不用位置去推测涨跌。
@@ -88,6 +89,7 @@ def levels(volatility: float, table: dict) -> dict[str, float]:
         "up80": math.expm1(up[79] * volatility),
         "down50": math.expm1(down[49] * volatility),
         "down80": math.expm1(down[19] * volatility),
+        "down95": math.expm1(down[4] * volatility),
         "dropChance": sum(value <= threshold for value in down) / len(down),
     }
 
@@ -129,7 +131,7 @@ def build_ruler(symbol: str, rows: list[dict], calibration: dict | None = None) 
         "fromHighPct": round((close / float(year["high"].max()) - 1) * 100, 1),
         "fromLowPct": round((close / float(year["low"].min()) - 1) * 100, 1),
         "top": {"usual": level("up50"), "strong": level("up80")},
-        "bottom": {"usual": level("down50"), "severe": level("down80")},
+        "bottom": {"usual": level("down50"), "severe": level("down80"), "extreme": level("down95")},
         "warningDropPct": round(WARNING_DROP * 100),
         "dropChancePct": round(move["dropChance"] * 100),
         "trend": "up" if above and rising else "down" if not above and not rising else "mixed",

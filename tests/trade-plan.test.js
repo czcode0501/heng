@@ -3,14 +3,14 @@ import test from "node:test";
 import { positionRecordGuard } from "../position-guard.js";
 import { renderStockAnalysisMarkup } from "../signals/stock-analysis/view.js";
 import { loadLockedPlans, lockPlan, lockedPlanProgress, saveLockedPlans } from "../signals/trade-plan/locked-plans.js";
-import { lockedConclusion, planBudget, planConclusion, renderTemperatureTable, renderTradePlan } from "../signals/trade-plan/view.js";
+import { crashWarning, lockedConclusion, planBudget, planConclusion, renderTemperatureTable, renderTradePlan } from "../signals/trade-plan/view.js";
 
 const layer = (kind, title, position, temperature, trend) => ({ kind, title, symbol: title, status: "live", asOf: "2026-12-23", position, temperature, trend });
 const plan = {
   status: "live", symbol: "AMD", asOf: "2026-12-23", close: 100, waitDays: 63, environment: "cold",
   layers: [layer("market", "大盘", 24, "偏冷", "mixed"), layer("sector", "板块", 20, "偏冷", "down"), layer("stock", "AMD", 43, "适中", "mixed")],
-  entries: [{ price: 100, sharePct: 50 }, { price: 80, sharePct: 50 }], exits: [130, 160], reviewPrice: 70, bottoms: [80, 70],
-  warningDropPct: 15, dropChancePct: 55, fromHighPct: -26, fromLowPct: 159.1, backtest: { from: "2014", top80Pct: 76, bottom80Pct: 75 }, record: { saved: 1, scored: 0 },
+  entries: [{ price: 100, sharePct: 50 }, { price: 80, sharePct: 50 }], exits: [130, 160], reviewPrice: 70, extremePrice: 60, bottoms: [80, 70],
+  warningDropPct: 15, dropChancePct: 55, fromHighPct: -26, fromLowPct: 159.1, backtest: { from: "2014", top80Pct: 76, bottom80Pct: 75, bottom95Pct: 92 }, record: { saved: 1, scored: 0 },
 };
 const sizing = { capital: 100000, cash: 50000, currentExposurePct: 20, targetExposurePct: 60, stockToBaseRate: 1, currency: "USD" };
 
@@ -56,6 +56,12 @@ test("a locked plan keeps its prices while the market falls and rescales after a
   assert.match(html, /已经到过这个价，按计划在这里买/);
   assert.match(html, /先看财报和新闻/);
   assert.match(html, /data-clear-plan/);
+});
+
+test("the crash warning shows the loss on current holdings and never invents one", () => {
+  assert.match(crashWarning(sizing), /会亏约 7,000 USD，占总资金 7%/);
+  assert.doesNotMatch(crashWarning(null), /会亏约|NaN/);
+  assert.match(renderTradePlan(plan, { sizing }), /极端底部<\/span><strong>\$60\.00/);
 });
 
 test("locked plans survive a reload and damaged entries are ignored", () => {

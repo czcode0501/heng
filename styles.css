@@ -802,6 +802,7 @@ td { padding: 14px 16px; border-top: 1px solid var(--border); text-align: right;
 .plan-steps strong { font-size: 18px; font-variant-numeric: tabular-nums; }
 .plan-steps em { color: var(--muted); font-size: 13px; font-style: normal; font-weight: 600; }
 .plan-steps p { margin-top: 8px; color: var(--muted); font-size: 12px; }
+.trade-plan .plan-crash { margin: 0 0 12px; padding: 12px; background: var(--warning-soft); border-radius: 6px; }
 .trade-plan .plan-holding { margin: 0 0 12px; padding: 12px; background: var(--surface-raised); border-radius: 6px; }
 .trade-plan .plan-facts { display: grid; gap: 4px; margin-bottom: 12px; padding-left: 18px; list-style: disc; }
 .trade-plan summary { min-height: 24px; cursor: pointer; }
