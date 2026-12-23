@@ -10,17 +10,6 @@ const timing = {
   ],
 };
 
-const rotation = {
-  markets: [{
-    id: "united-states",
-    sectors: [
-      { id: "information-technology", score: 82 },
-      { id: "health-care", score: 74 },
-      { id: "utilities", score: 38 },
-    ],
-  }],
-};
-
 test("same-market portfolios receive materially different targets when quality and concentration differ", () => {
   const diversified = calculatePortfolioTarget({
     positions: [
@@ -30,38 +19,32 @@ test("same-market portfolios receive materially different targets when quality a
       { symbol: "DDD", marketId: "united-states", sectorId: "health-care", value: 25, stockScore: 68 },
     ],
     timingPayload: timing,
-    sectorRotationPayload: rotation,
   });
   const concentrated = calculatePortfolioTarget({
     positions: [
       { symbol: "ZZZ", marketId: "united-states", sectorId: "utilities", value: 100, stockScore: 34 },
     ],
     timingPayload: timing,
-    sectorRotationPayload: rotation,
   });
 
   assert.equal(diversified.breakdown.marketBasePct, concentrated.breakdown.marketBasePct);
   assert.ok(diversified.targetExposurePct - concentrated.targetExposurePct >= 20);
-  assert.ok(diversified.breakdown.sectorAdjustmentPct > 0);
-  assert.ok(concentrated.breakdown.sectorAdjustmentPct < 0);
   assert.ok(concentrated.breakdown.concentrationPenaltyPct >= 10);
   assert.match(diversified.targetLabel, /组合自适应/);
 });
 
-test("target remains evidence-transparent when stock or sector scores are unavailable", () => {
+test("target remains evidence-transparent when stock scores are unavailable", () => {
   const target = calculatePortfolioTarget({
     positions: [
       { symbol: "AAPL", marketId: "united-states", value: 60 },
       { symbol: "MSFT", marketId: "united-states", value: 40 },
     ],
     timingPayload: timing,
-    sectorRotationPayload: rotation,
   });
 
   assert.equal(target.breakdown.marketBasePct, 70);
-  assert.equal(target.breakdown.sectorCoveragePct, 0);
   assert.equal(target.breakdown.stockCoveragePct, 0);
-  assert.match(target.detailLabel, /板块待补|个股待补/);
+  assert.match(target.detailLabel, /个股待补/);
 });
 
 test("market timing still anchors mixed China and US portfolios", () => {
@@ -74,4 +57,18 @@ test("market timing still anchors mixed China and US portfolios", () => {
   });
 
   assert.equal(target.breakdown.marketBasePct, 55);
+});
+
+test("sector rotation ranking never changes the exposure target", () => {
+  const input = {
+    positions: [{ symbol: "AAA", marketId: "united-states", sectorId: "energy", value: 100, stockScore: 60 }],
+    timingPayload: timing,
+  };
+  const withRanking = (score) => calculatePortfolioTarget({
+    ...input,
+    sectorRotationPayload: { markets: [{ id: "united-states", sectors: [{ id: "energy", score }] }] },
+  });
+
+  assert.deepEqual(withRanking(95), withRanking(5));
+  assert.doesNotMatch(withRanking(95).detailLabel, /板块/);
 });

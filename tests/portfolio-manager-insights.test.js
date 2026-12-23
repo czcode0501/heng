@@ -193,7 +193,7 @@ test("manager views disclose methodology mapping and show the live evidence", ()
   assert.match(panel, /2026-08-14/);
   assert.match(panel, /方法论映射/);
   assert.match(panel, /查看统一决策契约/);
-  assert.match(panel, /五层因子贡献/);
+  assert.match(panel, /四层因子贡献/);
   assert.match(panel, /差异 &gt;1% 阻断买入/);
   assert.match(panel, /筛选[\s\S]*研究[\s\S]*反方挑战[\s\S]*决策[\s\S]*监控/);
   assert.match(panel, /berkshirehathaway\.com/);

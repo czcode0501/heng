@@ -52,9 +52,7 @@ function holdingReview(manager, lens, position, stock, signals, usdCny, marketId
     : rawRotationScore;
   const momentum = Number(stock?.change || 0);
   let level = preferred ? 1 : 0;
-  if (Number.isFinite(rotationScore)) level += rotationScore >= 65 ? 1 : rotationScore < 45 ? -1 : 0;
   if (manager.id === "soros") level += momentum > 0 ? 1 : -1;
-  else if (manager.id === "marks") level += rotationScore >= 75 ? -1 : 0;
   else if (["buffett", "munger", "graham"].includes(manager.id)) level += result.returnRate <= -15 ? 0 : 1;
   else level += result.returnRate > 0 ? 1 : 0;
   const requiresFundamentalEvidence = ["buffett", "munger", "graham", "lynch"].includes(manager.id);
@@ -65,7 +63,7 @@ function holdingReview(manager, lens, position, stock, signals, usdCny, marketId
     ? `属于其偏好研究的${SECTOR_LABELS[stock?.sectorId] || stock?.sector || "行业"}`
     : `不在其首选行业清单`;
   const marketEvidence = Number.isFinite(rotationScore)
-    ? `${alignment}；当前板块轮动 ${rotationScore.toFixed(0)} 分，今日 ${momentum >= 0 ? "+" : ""}${momentum.toFixed(2)}%`
+    ? `${alignment}；板块轮动 ${rotationScore.toFixed(0)} 分（仅供参考），今日 ${momentum >= 0 ? "+" : ""}${momentum.toFixed(2)}%`
     : `${alignment}；板块轮动证据待补，今日 ${momentum >= 0 ? "+" : ""}${momentum.toFixed(2)}%`;
   const researchEvidence = researchInsight
     ? `${research?.fundamentals?.source?.label || "公司研究源"}：营收同比 ${percent(researchInsight.facts?.revenueGrowth, true)}、自由现金流率 ${percent(researchInsight.facts?.freeCashFlowMargin)}；完整研究覆盖 ${researchInsight.dossier.coverage.completed}/${researchInsight.dossier.coverage.total} 维，证据 ${researchInsight.evidence.grade} 级`

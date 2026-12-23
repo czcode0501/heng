@@ -55,11 +55,11 @@ function renderDecisionEvidence(decision) {
   </article>`).join("");
   return `<section class="stock-decision-evidence" aria-labelledby="stock-evidence-title">
     <header>
-      <div><span>WHY THIS ADVICE</span><h4 id="stock-evidence-title">五层决策证据</h4></div>
+      <div><span>WHY THIS ADVICE</span><h4 id="stock-evidence-title">决策证据</h4></div>
       <p><strong>综合 ${decision.composite.score.toFixed(1)}</strong><small>数据覆盖 ${decision.composite.coverage}% · 置信度 ${escapeHtml(decision.composite.confidence)}</small></p>
     </header>
     <div class="stock-decision-evidence-grid">${items}</div>
-    <p class="stock-evidence-method">${escapeHtml(decision.weightMethod)}。权重会随持有期限改变；板块资金已包含在轮动模型中，只展示证据，不重复加权。</p>
+    <p class="stock-evidence-method">${escapeHtml(decision.weightMethod)}。权重会随持有期限改变；所属板块与板块资金只供参考，不影响得分和买卖建议。</p>
   </section>`;
 }
 

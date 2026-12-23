@@ -77,16 +77,16 @@ test("market-timing profile keeps the five dimensions, total score, label, and e
   assert.deepEqual(buffettMarket.benchmark, raw.markets[0].benchmark);
 });
 
-test("sector-rotation profile recalculates timing cap, assigned exposure, and retained cash as one chain", () => {
+test("sector-rotation profile recalculates the timing cap without producing sector weights or actions", () => {
   const raw = {
     markets: [{
       id: "china",
       timing: { score: 43.4, regime: "偏空", maxExposure: 20 },
       sectors: [
-        { id: "technology", title: "信息技术", score: 80, scoreChange: 2, confidence: 90, dimensions: { trendQuality: 80 }, phase: { id: "leading" }, action: { id: "increase", label: "增配" }, targetWeight: 12 },
-        { id: "financials", title: "金融", score: 75, scoreChange: 1, confidence: 90, dimensions: { trendQuality: 70 }, phase: { id: "strong" }, action: { id: "hold", label: "持有" }, targetWeight: 8 },
+        { id: "technology", title: "信息技术", score: 80, scoreChange: 2, confidence: 90, dimensions: { trendQuality: 80 }, phase: { id: "leading" } },
+        { id: "financials", title: "金融", score: 75, scoreChange: 1, confidence: 90, dimensions: { trendQuality: 70 }, phase: { id: "strong" } },
       ],
-      summary: { stance: "谨慎", allocated: 20, cash: 80, leader: "信息技术", repairing: "暂无", weakening: "暂无", message: "原始结论" },
+      summary: { leader: "信息技术", repairing: "暂无", weakening: "暂无", message: "原始结论" },
     }],
   };
 
@@ -95,10 +95,8 @@ test("sector-rotation profile recalculates timing cap, assigned exposure, and re
 
   assert.notEqual(buffett.timing.score, soros.timing.score);
   assert.notEqual(buffett.timing.maxExposure, soros.timing.maxExposure);
-  assert.notEqual(buffett.summary.allocated, soros.summary.allocated);
-  assert.notEqual(buffett.summary.cash, soros.summary.cash);
-  assert.equal(buffett.summary.allocated + buffett.summary.cash, 100);
-  assert.equal(soros.summary.allocated + soros.summary.cash, 100);
+  assert.ok(soros.sectors.every((sector) => !("targetWeight" in sector) && !("action" in sector)));
+  assert.match(soros.summary.message, /仅供参考/);
   assert.equal(buffett.timing.rawScore, 43.4);
 });
 

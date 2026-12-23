@@ -129,7 +129,7 @@ test("partial context keeps a live timing signal visible when macro data is stal
   assert.equal(decision.evidence.find(({ id }) => id === "sentiment").label, "狂热加速");
 });
 
-test("two stocks with the same market and technical setup receive different sector-aware advice", () => {
+test("sector rotation and sector flow are reference only and never change the advice", () => {
   const shared = {
     held: false,
     timing: { score: 67.8, label: "偏多", exposureBand: "60%–80%", confidence: "中" },
@@ -145,10 +145,21 @@ test("two stocks with the same market and technical setup receive different sect
     sector: { title: "公用事业", score: 18.3, rank: 11, phase: "落后", flowScore: 35, flowState: "下跌获资金确认" },
   });
 
-  assert.notEqual(leading.action.label, lagging.action.label);
-  assert.match(leading.action.label, /板块|支撑|分批/);
-  assert.match(lagging.action.label, /板块偏弱|暂不|等待/);
-  assert.ok(leading.composite.score > lagging.composite.score);
+  const missing = buildStockDecision(nearSupportPayload, shared);
+  for (const decision of [lagging, missing]) {
+    assert.deepEqual(decision.action, leading.action);
+    assert.deepEqual(decision.composite, leading.composite);
+    assert.equal(decision.allocation, leading.allocation);
+  }
+  assert.match(lagging.evidence.find(({ id }) => id === "sector").detail, /仅供参考/);
+  assert.doesNotMatch(leading.weightMethod, /板块/);
+
+  const held = buildStockDecision(nearSupportPayload, {
+    ...shared,
+    held: true,
+    sector: { title: "公用事业", score: 18.3, rank: 11, phase: "落后", flowScore: 35 },
+  });
+  assert.notEqual(held.action.verb, "卖出/减仓");
 });
 
 test("moderate macro caution and crowded sentiment reduce position size without vetoing a strong support entry", () => {
@@ -217,7 +228,7 @@ test("rendered beginner card explains every layer of the stock-specific decision
     },
   });
 
-  assert.match(html, /五层决策证据/);
+  assert.match(html, /决策证据/);
   assert.match(html, /宏观环境/);
   assert.match(html, /市场择时/);
   assert.match(html, /所属板块/);

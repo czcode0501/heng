@@ -75,7 +75,7 @@ def main(argv: list[str] | None = None) -> int:
         # 个股回放需要与其日期对齐的轮动结果，因此轮动步长取二者中较小者。
         rotation_step = min(steps["rotation"], steps["stocks"]) if "stocks" in needed else steps["rotation"]
         rotation_rows = rotation.replay({s: us[s] for s in symbols}, {row["date"]: row["score"] for row in timing_rows}, rotation_step)
-        results["rotation"] = rotation.evaluate(rotation_rows, rotation_step)
+        results["rotation"] = rotation.evaluate(rotation_rows)
     if "stocks" in needed:
         print("[backtest] 个股决策回放（调用应用的 decision.js）…", flush=True)
         stock_step = steps["stocks"]

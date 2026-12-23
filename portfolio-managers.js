@@ -109,7 +109,7 @@ const MANAGER_DEFINITIONS = [
     horizon: "1天–1年",
     focus: ["证据覆盖", "期限适配", "风险收益"],
     factorBias: { macro: 1, timing: 1, sector: 1, sentiment: 1, technical: 1 },
-    requiredCapabilities: ["macro", "timing", "sector", "sentiment", "technical"],
+    requiredCapabilities: ["macro", "timing", "sentiment", "technical"],
     hardGateCapabilities: [],
     exposureBias: 0,
     exposureFloor: 10,
@@ -191,7 +191,7 @@ const MANAGER_DEFINITIONS = [
     horizon: "3–5年",
     focus: ["可理解的生意", "盈利增长", "PEG纪律"],
     factorBias: { macro: 0.6, timing: 0.75, sector: 1.4, sentiment: 0.8, technical: 0.8 },
-    requiredCapabilities: ["sector", "growth", "fundamentals", "valuation"],
+    requiredCapabilities: ["growth", "fundamentals", "valuation"],
     hardGateCapabilities: ["growth", "fundamentals"],
     exposureBias: 2,
     exposureFloor: 12,
@@ -339,7 +339,6 @@ export function managerWeightsFor(baseWeights, managerId, preferencesValue = {})
   const preferenceBias = {
     macro: 1 - riskDelta * 0.14,
     timing: 1 + riskDelta * 0.16 + returnDelta * 0.06,
-    sector: 1 + returnDelta * 0.1,
     sentiment: 1 - riskDelta * 0.08,
     technical: 1 + riskDelta * 0.18 + returnDelta * 0.12,
   };

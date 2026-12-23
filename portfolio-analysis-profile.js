@@ -161,45 +161,6 @@ function rotationPhase(sector) {
   return { id: "neutral", label: "中性", tone: "neutral" };
 }
 
-function rotationAction(phase, confidence) {
-  if (Number(confidence) < 70) return { id: "watch", label: "数据不足 · 观察" };
-  const actions = {
-    leading: { id: "increase", label: "增配" },
-    strong: { id: "hold", label: "持有" },
-    overheated: { id: "trim", label: "防追高 · 减配" },
-    weakening: { id: "reduce", label: "减配" },
-    lagging: { id: "exit", label: "退出/回避" },
-    repairing: { id: "watch", label: "进入观察" },
-    neutral: { id: "watch", label: "观察" },
-  };
-  return actions[phase.id] || actions.neutral;
-}
-
-function assignProfiledSectorWeights(sectors, maxExposure) {
-  const ranked = sectors.map((sector) => ({ ...sector, targetWeight: 0 }));
-  const eligible = ranked
-    .filter((sector) => Number(sector.score) >= 60 && Number(sector.confidence) >= 70 && ["increase", "hold"].includes(sector.action?.id))
-    .slice(0, 3);
-  const strengthSum = eligible.reduce((sum, sector) => sum + Math.max(Number(sector.score) - 50, 0), 0);
-  let remaining = Number(maxExposure) || 0;
-  if (strengthSum && remaining) {
-    for (const eligibleSector of eligible) {
-      const sector = ranked.find(({ id }) => id === eligibleSector.id);
-      const proposed = maxExposure * Math.max(Number(sector.score) - 50, 0) / strengthSum;
-      sector.targetWeight = roundOne(Math.min(30, proposed, remaining));
-      remaining = roundOne(remaining - sector.targetWeight);
-    }
-  }
-  for (const sector of ranked) {
-    if (!sector.targetWeight && ["increase", "hold"].includes(sector.action?.id)) {
-      sector.action = maxExposure
-        ? { id: "watch", label: "候补观察" }
-        : { id: "watch", label: "风险关闭" };
-    }
-  }
-  return ranked;
-}
-
 function profileSectorRotation(payload, profile) {
   return {
     ...payload,
@@ -214,21 +175,16 @@ function profileSectorRotation(payload, profile) {
         score: timingScore,
         ...sectorTimingOverlay(timingScore),
       };
-      const classified = market.sectors.map((sector) => {
+      const sectors = market.sectors.map((sector) => {
         const scoreChange = profileScoreDelta(sector.rawScoreChange ?? sector.scoreChange, "sector-rotation", profile);
         const candidate = { ...sector, rawScoreChange: sector.rawScoreChange ?? sector.scoreChange, scoreChange };
         const phase = rotationPhase(candidate);
         return {
           ...candidate,
           rawPhase: sector.rawPhase || sector.phase,
-          rawAction: sector.rawAction || sector.action,
-          rawTargetWeight: sector.rawTargetWeight ?? sector.targetWeight,
           phase,
-          action: rotationAction(phase, sector.confidence),
         };
       });
-      const sectors = assignProfiledSectorWeights(classified, timing.maxExposure);
-      const allocated = roundOne(sectors.reduce((sum, sector) => sum + Number(sector.targetWeight || 0), 0));
       const leaders = sectors.filter((sector) => ["leading", "strong"].includes(sector.phase?.id));
       const repairing = sectors.filter((sector) => sector.phase?.id === "repairing");
       const weakening = sectors.filter((sector) => ["weakening", "lagging"].includes(sector.phase?.id));
@@ -239,16 +195,11 @@ function profileSectorRotation(payload, profile) {
         sectors,
         summary: {
           ...market.summary,
-          rawAllocated: market.summary?.rawAllocated ?? market.summary?.allocated,
-          rawCash: market.summary?.rawCash ?? market.summary?.cash,
           rawMessage: market.summary?.rawMessage || market.summary?.message,
-          stance: allocated >= 50 ? "进攻" : allocated >= 30 ? "均衡" : allocated > 0 ? "谨慎" : "防守",
-          allocated,
-          cash: roundOne(100 - allocated),
           leader,
           repairing: repairing[0]?.title || "暂无",
           weakening: weakening[0]?.title || "暂无",
-          message: `${leader}当前排名第1；${profile.managerName}方法论允许板块仓位最高${timing.maxExposure}%。`,
+          message: `${leader}当前最强；排名仅供参考，不参与仓位和买卖建议。`,
         },
       };
     }),

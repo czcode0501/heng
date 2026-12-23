@@ -93,7 +93,7 @@ function chartGeometry(points, width = 520, height = 132) {
 function renderHeader(status, checkedAt) {
   return `<a class="back-link" href="#signals">← 返回模型信号目录</a>
     <header class="signal-detail-header sector-detail-header">
-      <div><p class="eyebrow">SECTOR ROTATION</p><h2>板块轮动</h2><p>中国股票与美国股票独立排名。模型把相对强弱、趋势、资金确认和风险压缩成可追溯的轮动阶段、操作建议与目标权重。</p></div>
+      <div><p class="eyebrow">SECTOR ROTATION</p><h2>板块轮动</h2><p>中国股票与美国股票独立排名。模型把相对强弱、趋势、资金确认和风险压缩成可追溯的排名与轮动阶段，仅供参考，不参与仓位和买卖建议。</p></div>
       <div class="sector-header-actions"><span class="quality-status ${status === "数据通过" ? "passed" : ""}">${escapeHtml(status)}</span><button class="button secondary" type="button" data-refresh-sector-rotation>刷新数据</button><small>${escapeHtml(checkedAt)}</small></div>
     </header>`;
 }
@@ -108,7 +108,7 @@ function renderSummary(market) {
   const liveClass = market.status === "live" ? "live" : "stale";
   return `<article class="sector-summary-card ${meta.className}">
     <header><span class="market-code">${meta.code}</span><div><small>${meta.english}</small><h3>${escapeHtml(market.title)}</h3></div><em class="${liveClass}">${market.status === "live" ? "实时模型" : "缓存模型"}</em></header>
-    <div class="sector-summary-score"><div><span>市场择时</span><strong>${Number(market.timing.score).toFixed(1)}</strong><em>${escapeHtml(market.timing.regime)}</em></div><dl><div><dt>最大风险仓位</dt><dd>${Number(market.timing.maxExposure).toFixed(0)}%</dd></div><div><dt>模型已分配</dt><dd>${Number(market.summary.allocated).toFixed(1)}%</dd></div><div><dt>保留现金</dt><dd>${Number(market.summary.cash).toFixed(1)}%</dd></div></dl></div>
+    <div class="sector-summary-score"><div><span>市场择时</span><strong>${Number(market.timing.score).toFixed(1)}</strong><em>${escapeHtml(market.timing.regime)}</em></div><dl><div><dt>市场择时仓位上限</dt><dd>${Number(market.timing.maxExposure).toFixed(0)}%</dd></div></dl></div>
     <p>${escapeHtml(market.summary.message)}</p>
     <footer><span><b>领跑</b>${escapeHtml(market.summary.leader || "--")}</span><span><b>修复</b>${escapeHtml(market.summary.repairing || "--")}</span><span><b>转弱</b>${escapeHtml(market.summary.weakening || "--")}</span></footer>
   </article>`;
@@ -139,15 +139,13 @@ function rankChange(sector) {
 function renderRanking(market, activeId) {
   return `<section class="sector-ranking" aria-labelledby="sector-ranking-${escapeHtml(market.id)}">
     <header><div><span>RANKING</span><h4 id="sector-ranking-${escapeHtml(market.id)}">轮动排名</h4></div><p>点击任一板块查看走势与六维证据</p></header>
-    <div class="sector-table-wrap"><table><thead><tr><th>排名</th><th>板块</th><th>综合分</th><th>20日</th><th>阶段</th><th>建议</th><th>目标权重</th><th></th></tr></thead><tbody>
+    <div class="sector-table-wrap"><table><thead><tr><th>排名</th><th>板块</th><th>综合分</th><th>20日</th><th>阶段</th><th></th></tr></thead><tbody>
       ${(market.sectors || []).map((sector) => `<tr class="${activeId === sector.id ? "active" : ""}">
         <td><strong class="rank-number">${sector.rank}</strong>${rankChange(sector)}</td>
         <td><b>${escapeHtml(sector.title)}</b><small>${escapeHtml(sector.symbol)}</small>${renderSectorDataTag(sector)}</td>
         <td><strong>${Number(sector.score).toFixed(1)}</strong><small class="${Number(sector.scoreChange) >= 0 ? "positive" : "negative"}">${signed(sector.scoreChange)}</small></td>
         <td class="${Number(sector.returns?.["20d"]) >= 0 ? "positive" : "negative"}">${signed(sector.returns?.["20d"], "%")}</td>
         <td><span class="sector-phase ${escapeHtml(sector.phase?.tone || "neutral")}">${escapeHtml(sector.phase?.label)}</span></td>
-        <td><b>${escapeHtml(sector.action?.label)}</b></td>
-        <td><strong>${Number(sector.targetWeight).toFixed(1)}%</strong></td>
         <td><button type="button" data-sector-select="${escapeHtml(sector.id)}" data-sector-market="${escapeHtml(market.id)}" aria-label="查看${escapeHtml(sector.title)}详情">查看</button></td>
       </tr>`).join("")}
     </tbody></table></div>
@@ -162,7 +160,7 @@ function renderDetail(market, sector, range, customStart) {
   const end = points.at(-1);
   const periodChange = start?.value ? (end.value / start.value - 1) * 100 : 0;
   return `<section class="sector-evidence" aria-labelledby="sector-evidence-${escapeHtml(market.id)}">
-    <header class="sector-evidence-header"><div><span>SECTOR EVIDENCE · ${rangeName(range)}</span><h4 id="sector-evidence-${escapeHtml(market.id)}">${escapeHtml(sector.title)} · 六维证据</h4><p>${escapeHtml(sector.instrument)} · ${escapeHtml(sector.symbol)} · 截至 ${escapeHtml(market.asOf)}</p></div><div><strong>${Number(sector.score).toFixed(1)}</strong><em>${escapeHtml(sector.phase?.label)} · ${escapeHtml(sector.action?.label)}</em><small>置信度 ${Number(sector.confidence).toFixed(0)}%</small></div></header>
+    <header class="sector-evidence-header"><div><span>SECTOR EVIDENCE · ${rangeName(range)}</span><h4 id="sector-evidence-${escapeHtml(market.id)}">${escapeHtml(sector.title)} · 六维证据</h4><p>${escapeHtml(sector.instrument)} · ${escapeHtml(sector.symbol)} · 截至 ${escapeHtml(market.asOf)}</p></div><div><strong>${Number(sector.score).toFixed(1)}</strong><em>${escapeHtml(sector.phase?.label)}</em><small>置信度 ${Number(sector.confidence).toFixed(0)}%</small></div></header>
     ${renderSectorDataNote(sector)}
     <div class="sector-evidence-grid">
       <figure class="sector-history-chart">
@@ -175,7 +173,7 @@ function renderDetail(market, sector, range, customStart) {
         return `<article><header><span>${dimension.label}<small>${dimension.weight}%</small></span><strong>${score.toFixed(0)}</strong></header><div><i style="width:${Math.max(0, Math.min(100, score))}%"></i></div><p>${dimension.note}${dimension.id === "macroFit" ? " · 中性占位" : ""}</p></article>`;
       }).join("")}</div>
     </div>
-    <footer class="sector-detail-facts"><span><b>5日</b>${signed(sector.returns?.["5d"], "%")}</span><span><b>20日</b>${signed(sector.returns?.["20d"], "%")}</span><span><b>60日</b>${signed(sector.returns?.["60d"], "%")}</span><span><b>120日</b>${signed(sector.returns?.["120d"], "%")}</span><span><b>目标权重</b>${Number(sector.targetWeight).toFixed(1)}%</span></footer>
+    <footer class="sector-detail-facts"><span><b>5日</b>${signed(sector.returns?.["5d"], "%")}</span><span><b>20日</b>${signed(sector.returns?.["20d"], "%")}</span><span><b>60日</b>${signed(sector.returns?.["60d"], "%")}</span><span><b>120日</b>${signed(sector.returns?.["120d"], "%")}</span></footer>
   </section>`;
 }
 
@@ -214,7 +212,7 @@ export function getSectorRotationRefreshDelay(payload) {
 }
 
 export function renderSectorRotationWorkspaceLoading() {
-  return `${renderHeader("正在连接免费数据源", "--")}<section class="sector-loading" aria-busy="true"><strong>正在构建中美板块轮动</strong><p>读取 22 个板块代理、计算六维得分、排名与目标仓位。</p></section>`;
+  return `${renderHeader("正在连接免费数据源", "--")}<section class="sector-loading" aria-busy="true"><strong>正在构建中美板块轮动</strong><p>读取 22 个板块代理、计算六维得分与排名。</p></section>`;
 }
 
 export function renderSectorRotationWorkspaceError(message) {
@@ -232,7 +230,7 @@ export function renderSectorRotationWorkspace(payload, options = {}) {
   const checkedAt = Number.isNaN(generated.getTime()) ? "--" : `最近检查 ${generated.toLocaleString("zh-CN", { hour12: false })}`;
   return `${renderHeader(status, checkedAt)}${renderControls(range, customStart)}
     <section class="sector-summary-grid" aria-label="中美板块轮动摘要">${markets.map(renderSummary).join("")}</section>
-    <section class="sector-method-note"><strong>模型顺序</strong><span>市场择时决定总风险仓位</span><i>→</i><span>六维模型排列板块强弱</span><i>→</i><span>最多配置前三名，单板块上限 30%</span></section>
+    <section class="sector-method-note"><strong>仅供参考</strong><span>历史回测中，板块排名没有稳定的预测力</span><i>→</i><span>总仓位由市场择时决定</span><i>→</i><span>排名不参与仓位和买卖建议</span></section>
     <section class="sector-workspace-list">${markets.map((market) => renderMarketWorkspace(market, activeSectors[market.id], range, customStart)).join("")}</section>
     <p class="sector-license-note">默认数据模式无需 API Key，适合本地研究与开源预览。Yahoo Finance 与 BaoStock 的公开接口可用性和授权边界可能变化，商业部署应替换为正式授权数据源。</p>`;
 }

@@ -257,7 +257,7 @@ export function renderCapitalFlowWorkspace(payload, options = {}) {
   const checkedAt = Number.isNaN(generated.getTime()) ? "—" : `最近检查 ${generated.toLocaleString("zh-CN", { hour12: false })}`;
   return `${renderHeader(status, checkedAt)}${renderControls(rangeOptions)}
     <section class="capital-summary-grid">${markets.map(renderSummary).join("")}</section>
-    <section class="capital-method-strip"><strong>科学融合方式</strong><span>资金流独立解释方向与背离</span><i>→</i><span>压缩为一个资金确认分</span><i>→</i><span>以 15% 权重进入板块轮动</span></section>
+    <section class="capital-method-strip"><strong>科学融合方式</strong><span>资金流独立解释方向与背离</span><i>→</i><span>压缩为一个资金确认分</span><i>→</i><span>以 15% 权重进入板块轮动排名，仅供参考</span></section>
     <section class="capital-workspace-list">${markets.map((market) => renderMarket(market, activeSectors[market.id], rangeOptions)).join("")}</section>
     <p class="capital-license-note">${escapeHtml(payload?.methodology?.disclaimer || "资金流为价格与成交量推算值，不代表真实机构订单。")} 默认使用公开收盘日线自动更新；免费数据源的授权与可用性可能变化。</p>`;
 }

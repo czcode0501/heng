@@ -87,7 +87,7 @@ test("manager catalog carries execution cadence, evidence policy, sizing and mon
 });
 
 test("manager factor weights remain normalized and materially change the decision lens", () => {
-  const base = { macro: 15, timing: 20, sector: 25, sentiment: 10, technical: 30 };
+  const base = { macro: 20, timing: 27, sentiment: 13, technical: 40 };
   const buffett = managerWeightsFor(base, "buffett");
   const soros = managerWeightsFor(base, "soros");
 

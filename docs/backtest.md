@@ -20,7 +20,7 @@ npm run backtest -- --refresh-data          # 重新下载历史数据（默认�
 | 套件 | 回放对象 | 范围 | 主要问题 |
 |---|---|---|---|
 | `timing` | `market_timing.build_us_market` / `build_china_market` | 美股 2010 起、A股 2015 起，每周 | 分数能否预测后续收益、回撤、波动？按建议仓位操作是否优于同等平均仓位的固定持有？ |
-| `rotation` | `sector_rotation.build_sector_market`（美股 11 个 SPDR 板块） | 2019 起，每周 | 排名靠前的板块之后是否跑赢？按模型目标权重持有是否优于等权？ |
+| `rotation` | `sector_rotation.build_sector_market`（美股 11 个 SPDR 板块） | 2019 起，每周 | 排名靠前的板块之后是否跑赢？（排名仅供参考，不参与决策；这里持续检验它有没有预测力） |
 | `stocks` | `signals/stock-analysis/decision.js` 的 `buildStockDecision`（30 只美股大盘股） | 2019 起，每 10 个交易日 | “买入”是否优于“等待”？综合分有无预测力？按决策价位执行是否优于直接持有？ |
 
 个股回放的输入按应用的实际做法生成（`backtest/stocks.py` 中的 `decision_context`）。修改 `app.js` 的 `getStockDecisionContext` 或 `signal_bootstrap.py` 时，需要同步修改这个函数，否则回测测的就不是线上行为。

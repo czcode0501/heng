@@ -48,14 +48,13 @@ function signed(value) {
 /**
  * Calculates a portfolio-specific equity exposure target.
  *
- * Market timing is the anchor. Sector rotation and an optional per-stock
- * five-layer score adjust that anchor, while position/sector concentration
+ * Market timing is the anchor. An optional per-stock decision score adjusts it,
+ * sector rotation deliberately does not (its ranking showed no predictive power), while position/sector concentration
  * can only reduce it. Missing evidence is never replaced by a fabricated 50.
  */
 export function calculatePortfolioTarget({
   positions = [],
   timingPayload = null,
-  sectorRotationPayload = null,
 } = {}) {
   const normalized = positions
     .map((position) => ({ ...position, value: Math.max(0, finite(position.value)) }))
@@ -65,14 +64,12 @@ export function calculatePortfolioTarget({
     return {
       targetExposurePct: 50,
       targetLabel: "建仓后计算组合自适应目标",
-      detailLabel: "需要持仓市值后评估市场、板块、个股与集中度",
+      detailLabel: "需要持仓市值后评估市场、个股与集中度",
       breakdown: {
         marketBasePct: 50,
-        sectorAdjustmentPct: 0,
         stockAdjustmentPct: 0,
         concentrationPenaltyPct: 0,
         timingCoveragePct: 0,
-        sectorCoveragePct: 0,
         stockCoveragePct: 0,
       },
     };
@@ -87,21 +84,6 @@ export function calculatePortfolioTarget({
     if (midpoint != null) timingCovered += position.value;
   }
   const marketBase = marketWeighted / totalValue;
-
-  const sectorScores = new Map();
-  for (const market of sectorRotationPayload?.markets || []) {
-    for (const sector of market.sectors || []) {
-      const score = Number(sector.score);
-      if (Number.isFinite(score)) sectorScores.set(`${market.id}:${sector.id}`, score);
-    }
-  }
-  const sectorEvidence = weightedAverage(normalized, (position) => (
-    sectorScores.get(`${position.marketId}:${position.sectorId}`)
-  ));
-  const sectorCoverage = sectorEvidence.covered / totalValue;
-  const sectorAdjustment = sectorEvidence.score == null
-    ? 0
-    : clamp((sectorEvidence.score - 50) * 0.25, -10, 10) * sectorCoverage;
 
   const stockEvidence = weightedAverage(normalized, (position) => {
     const score = Number(position.stockScore);
@@ -122,23 +104,20 @@ export function calculatePortfolioTarget({
   const sectorPenalty = sectorHhi == null ? 0 : clamp(((sectorHhi - 0.4) / 0.6) * 4, 0, 4);
   const concentrationPenalty = clamp(positionPenalty + maxPositionPenalty + sectorPenalty, 0, 16);
 
-  const target = clamp(marketBase + sectorAdjustment + stockAdjustment - concentrationPenalty, 10, 90);
+  const target = clamp(marketBase + stockAdjustment - concentrationPenalty, 10, 90);
   const missing = [];
-  if (sectorCoverage < 0.999) missing.push("板块待补");
   if (stockCoverage < 0.999) missing.push("个股待补");
   const evidenceSuffix = missing.length ? ` · ${missing.join("/")}` : " · 证据完整";
 
   return {
     targetExposurePct: round1(target),
     targetLabel: "组合自适应目标",
-    detailLabel: `基准 ${marketBase.toFixed(0)} · 板块 ${signed(sectorAdjustment)} · 个股 ${signed(stockAdjustment)} · 集中度 −${concentrationPenalty.toFixed(1)}${evidenceSuffix}`,
+    detailLabel: `基准 ${marketBase.toFixed(0)} · 个股 ${signed(stockAdjustment)} · 集中度 −${concentrationPenalty.toFixed(1)}${evidenceSuffix}`,
     breakdown: {
       marketBasePct: round1(marketBase),
-      sectorAdjustmentPct: round1(sectorAdjustment),
       stockAdjustmentPct: round1(stockAdjustment),
       concentrationPenaltyPct: round1(concentrationPenalty),
       timingCoveragePct: round1(timingCovered / totalValue * 100),
-      sectorCoveragePct: round1(sectorCoverage * 100),
       stockCoveragePct: round1(stockCoverage * 100),
       positionConcentration: round1(positionHhi * 100),
       maxPositionWeightPct: round1(maxWeight * 100),

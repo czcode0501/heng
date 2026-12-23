@@ -559,7 +559,6 @@ function customPortfolioTarget(portfolio) {
   const target = calculatePortfolioTarget({
     positions,
     timingPayload: latestMarketTimingPayload,
-    sectorRotationPayload: latestSectorRotationPayload,
   });
   return applyManagerExposurePolicy({
     value: target.targetExposurePct,
@@ -834,7 +833,6 @@ function renderBrokerAccountOverview() {
   if (!brokerMode) return;
   const rendered = snapshots.length
     ? renderBrokerOverview(snapshots, brokerTargetFromTiming(snapshots, latestMarketTimingPayload, {
-        sectorRotationPayload: latestSectorRotationPayload,
         stockScores: stockDecisionScores,
       }))
     : renderBrokerUnavailable(lastBrokerConnectionError || "IBKR TWS 当前未建立 Socket 连接");
@@ -1735,7 +1733,6 @@ function getStockDecisionContext(result) {
   if (brokerSnapshot?.account) {
     const account = brokerSnapshot.account;
     const target = brokerTargetFromTiming(Object.values(brokerAccountSnapshots).filter(Boolean), latestMarketTimingPayload, {
-      sectorRotationPayload: latestSectorRotationPayload,
       stockScores: stockDecisionScores,
     });
     const baseCurrency = String(account.currency || "USD").toUpperCase();

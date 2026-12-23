@@ -181,22 +181,6 @@ def classify_rotation_phase(score: float, score_change: float, trend: float, ext
     return {"id": "neutral", "label": "中性", "tone": "neutral"}
 
 
-def _action_for(phase: dict, confidence: int) -> dict:
-    if confidence < 70:
-        return {"id": "watch", "label": "数据不足 · 观察"}
-    actions = {
-        "leading": ("increase", "增配"),
-        "strong": ("hold", "持有"),
-        "overheated": ("trim", "防追高 · 减配"),
-        "weakening": ("reduce", "减配"),
-        "lagging": ("exit", "退出/回避"),
-        "repairing": ("watch", "进入观察"),
-        "neutral": ("watch", "观察"),
-    }
-    action_id, label = actions[phase["id"]]
-    return {"id": action_id, "label": label}
-
-
 def _timing_overlay(score: float) -> dict:
     if score >= 70:
         return {"regime": "进攻", "maxExposure": 80}
@@ -253,30 +237,6 @@ def _normalized_history(points: list[dict], limit: int = 260) -> list[dict]:
     selected = points[-limit:]
     base = selected[0]["close"]
     return [{"date": point["date"], "value": round(point["close"] / base * 100, 4)} for point in selected]
-
-
-def _assign_weights(sectors: list[dict], max_exposure: int) -> None:
-    eligible = [
-        sector for sector in sectors
-        if sector["score"] >= 60 and sector["confidence"] >= 70 and sector["action"]["id"] in {"increase", "hold"}
-    ][:3]
-    strength_sum = sum(max(sector["score"] - 50, 0) for sector in eligible)
-    for sector in sectors:
-        sector["targetWeight"] = 0.0
-    if strength_sum and max_exposure:
-        remaining = float(max_exposure)
-        for sector in eligible:
-            proposed = max_exposure * max(sector["score"] - 50, 0) / strength_sum
-            sector["targetWeight"] = round(min(30.0, proposed, remaining), 1)
-            remaining -= sector["targetWeight"]
-
-    for sector in sectors:
-        if sector["targetWeight"] == 0 and sector["action"]["id"] in {"increase", "hold"}:
-            sector["action"] = (
-                {"id": "watch", "label": "风险关闭"}
-                if not max_exposure
-                else {"id": "watch", "label": "候补观察"}
-            )
 
 
 def build_sector_market(
@@ -336,7 +296,6 @@ def build_sector_market(
                 "dimensions": score["dimensions"],
                 "capitalFlow": capital_flow,
                 "phase": phase,
-                "action": _action_for(phase, score["confidence"]),
                 "returns": {
                     f"{period}d": round(_period_return(definition["points"], period) or 0.0, 2)
                     for period in (5, 20, 60, 120)
@@ -358,11 +317,9 @@ def build_sector_market(
         sector["rankChange"] = previous_ranks[sector["id"]] - rank
 
     timing = {"score": round(float(timing_score), 1), **_timing_overlay(float(timing_score))}
-    _assign_weights(sectors, timing["maxExposure"])
     leaders = [sector for sector in sectors if sector["phase"]["id"] in {"leading", "strong"}]
     repairing = [sector for sector in sectors if sector["phase"]["id"] == "repairing"]
     weakening = [sector for sector in sectors if sector["phase"]["id"] in {"weakening", "lagging"}]
-    allocated = round(sum(sector["targetWeight"] for sector in sectors), 1)
     return {
         "id": market_id,
         "title": title,
@@ -375,13 +332,10 @@ def build_sector_market(
         },
         "timing": timing,
         "summary": {
-            "stance": "进攻" if allocated >= 50 else "均衡" if allocated >= 30 else "谨慎" if allocated else "防守",
-            "allocated": allocated,
-            "cash": round(100 - allocated, 1),
             "leader": leaders[0]["title"] if leaders else sectors[0]["title"],
             "repairing": repairing[0]["title"] if repairing else "暂无",
             "weakening": weakening[0]["title"] if weakening else "暂无",
-            "message": f"{sectors[0]['title']}当前排名第1；模型允许板块仓位最高{timing['maxExposure']}%。",
+            "message": f"{sectors[0]['title']}当前排名第1；排名仅供参考，不参与仓位和买卖建议。",
         },
         "sectors": sectors,
         "dataQuality": {

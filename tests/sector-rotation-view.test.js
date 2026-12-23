@@ -28,7 +28,6 @@ function sector(id, title, rank) {
     confidence: 92,
     phase: { id: rank === 1 ? "leading" : "strong", label: rank === 1 ? "领先" : "强势", tone: "positive" },
     action: { id: rank === 1 ? "increase" : "hold", label: rank === 1 ? "增配" : "持有" },
-    targetWeight: rank === 1 ? 24 : 0,
     returns: { "5d": 1.2, "20d": 6.8, "60d": 9.3, "120d": 13.1 },
     dimensions: { relativeMomentum: 88, trendQuality: 84, breadth: 72, capitalFlow: 66, riskEfficiency: 79, macroFit: 50 },
     history: history(),
@@ -44,7 +43,7 @@ function market(id, title) {
     asOf: "2026-08-14",
     source: { name: "Free market source", access: "无需 API Key", notes: "公开行情代理" },
     timing: { score: 64, regime: "偏多", maxExposure: 60 },
-    summary: { stance: "偏多", allocated: 24, cash: 76, leader: "信息技术", repairing: "金融", weakening: "能源", message: "当前由信息技术领跑。" },
+    summary: { stance: "偏多", leader: "信息技术", repairing: "金融", weakening: "能源", message: "当前由信息技术领跑。" },
     sectors: [sector("information-technology", "信息技术", 1), sector("financials", "金融", 2)],
     dataQuality: { status: "live", availableSectors: 11, expectedSectors: 11, issues: [] },
   };
@@ -86,7 +85,8 @@ test("sector rotation renders independent China and US workspaces with ranking a
   assert.match(html, /data-sector-select="information-technology"/);
   assert.match(html, /data-sector-chart/);
   assert.match(html, /sector-chart-tooltip/);
-  assert.match(html, /目标权重/);
+  assert.match(html, /仅供参考/);
+  assert.doesNotMatch(html, /目标权重|模型已分配|undefined|NaN/);
   assert.match(html, /中性占位/);
 });
 

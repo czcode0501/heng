@@ -30,7 +30,7 @@ export function renderPortfolioManagerPanel(managerId, options = {}) {
   const insight = options.insight || null;
   const preferences = normalizeAnalysisPreferences(options);
   const factorContributions = managerFactorContributions(
-    { macro: 20, timing: 20, sector: 20, sentiment: 20, technical: 20 },
+    { macro: 25, timing: 25, sentiment: 25, technical: 25 },
     manager.id,
     preferences,
   );
@@ -39,7 +39,7 @@ export function renderPortfolioManagerPanel(managerId, options = {}) {
   )).join("");
   const focus = manager.focus.map((item) => `<li>${escapeHtml(item)}</li>`).join("");
   const renderSectors = (marketId) => insight?.preferredSectors?.[marketId]?.map((sector) => (
-    `<li><strong>${escapeHtml(sector.label)}</strong><span>${sector.liveScore == null ? "轮动待更新" : `经理轮动 ${Number(sector.liveScore).toFixed(0)} 分`}</span>${sector.example ? `<small>行业示例 · ${escapeHtml(sector.example.name)}（${escapeHtml(sector.example.symbol)}）</small>` : ""}</li>`
+    `<li><strong>${escapeHtml(sector.label)}</strong><span>${sector.liveScore == null ? "轮动待更新" : `板块轮动 ${Number(sector.liveScore).toFixed(0)} 分 · 仅供参考`}</span>${sector.example ? `<small>行业示例 · ${escapeHtml(sector.example.name)}（${escapeHtml(sector.example.symbol)}）</small>` : ""}</li>`
   )).join("") || '<li class="manager-data-empty">载入行业偏好…</li>';
   const renderWatchlist = (marketId) => insight?.watchlists?.[marketId]?.map((item) => (
     `<li><strong>${escapeHtml(item.name)}</strong><span>${escapeHtml(item.symbol)}</span></li>`
@@ -101,7 +101,7 @@ export function renderPortfolioManagerPanel(managerId, options = {}) {
             <div><dt>证据闸门</dt><dd>关键财务字段一手来源 + 双源核验；差异 &gt;1% 阻断买入</dd></div>
             <div><dt>复核节奏</dt><dd>${escapeHtml(contract.monitoringPolicy.reviewCadence)}</dd></div>
           </dl>
-          <h4>五层因子贡献</h4>
+          <h4>四层因子贡献</h4>
           <ul class="manager-factor-contributions">${factorContributions.map((factor) => `<li><span>${escapeHtml(factor.label)}</span><i aria-hidden="true"><b style="--manager-factor:${factor.weight}%"></b></i><strong>${factor.weight.toFixed(1)}%</strong><small>基础 ${factor.baseWeight}% × 偏置 ${factor.bias.toFixed(2)}</small></li>`).join("")}</ul>
           <ol class="manager-process-rail" aria-label="基金经理五步评判流程">${contract.decisionProcess.map((step) => `<li><strong>${escapeHtml(step.label)}</strong><span>${escapeHtml(step.description)}</span></li>`).join("")}</ol>
           <h4>完整公司研究问题</h4>
@@ -160,7 +160,7 @@ export function renderManagerHoldingsReview(insight) {
   }).join("");
   const review = insight.portfolioReview || {};
   const topWeight = review.topPositionWeight == null ? "待建仓" : `${Number(review.topPositionWeight).toFixed(1)}%`;
-  return `<div class="manager-review-heading"><div><span>MANAGER HOLDINGS REVIEW</span><h3>${escapeHtml(manager.name)}对当前持仓的评价</h3></div><small>评价随经理与最新宏观、择时、板块和行情数据更新</small></div>
+  return `<div class="manager-review-heading"><div><span>MANAGER HOLDINGS REVIEW</span><h3>${escapeHtml(manager.name)}对当前持仓的评价</h3></div><small>评价随经理与最新宏观、择时和行情数据更新</small></div>
     <dl class="manager-portfolio-review"><div><dt>复核节奏</dt><dd>${escapeHtml(review.reviewCadence || manager.monitoringPolicy.reviewCadence)}</dd></div><div><dt>论文基线</dt><dd>${Number(review.thesisBaselineCount || 0)}/${Number(review.positionCount || 0)} 个持仓已建立</dd></div><div><dt>最大持仓</dt><dd>${escapeHtml(review.topPositionSymbol || "--")} · ${escapeHtml(topWeight)} · ${escapeHtml(review.concentrationLabel || "待检查")}</dd></div><div><dt>机会成本</dt><dd>${escapeHtml(review.opportunityCostPrompt || "比较现金与最高确信度候选")}</dd></div></dl>
     <div class="manager-holding-grid">${cards}</div>
     <p class="manager-review-disclaimer">系统方法论映射，仅用于研究；不代表该投资人物本人观点，不构成个性化投资建议。</p>`;

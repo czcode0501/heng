@@ -144,7 +144,6 @@ export function brokerTargetFromTiming(snapshots = [], timingPayload = null, opt
   return calculatePortfolioTarget({
     positions,
     timingPayload,
-    sectorRotationPayload: options.sectorRotationPayload,
   });
 }
 

@@ -19,12 +19,13 @@ function clamp(value, minimum = 0, maximum = 100) {
   return Math.min(maximum, Math.max(minimum, value));
 }
 
+// 板块轮动不参与决策：历史回测中板块排名没有预测力，只作为参考证据展示。
 export const HOLDING_PERIODS = Object.freeze([
-  { id: "1d", label: "1日", style: "日内观察", days: 1, weights: { macro: 5, timing: 20, sector: 15, sentiment: 15, technical: 45 }, target: "near" },
-  { id: "1w", label: "1周", style: "短线", days: 7, weights: { macro: 8, timing: 20, sector: 20, sentiment: 12, technical: 40 }, target: "near" },
-  { id: "1m", label: "1月", style: "波段", days: 30, weights: { macro: 12, timing: 20, sector: 23, sentiment: 10, technical: 35 }, target: "near" },
-  { id: "3m", label: "3月", style: "中线", days: 90, weights: { macro: 15, timing: 20, sector: 25, sentiment: 10, technical: 30 }, target: "far" },
-  { id: "1y", label: "1年", style: "长期趋势", days: 365, weights: { macro: 25, timing: 20, sector: 25, sentiment: 5, technical: 25 }, target: "far" },
+  { id: "1d", label: "1日", style: "日内观察", days: 1, weights: { macro: 6, timing: 24, sentiment: 18, technical: 52 }, target: "near" },
+  { id: "1w", label: "1周", style: "短线", days: 7, weights: { macro: 10, timing: 25, sentiment: 15, technical: 50 }, target: "near" },
+  { id: "1m", label: "1月", style: "波段", days: 30, weights: { macro: 16, timing: 26, sentiment: 13, technical: 45 }, target: "near" },
+  { id: "3m", label: "3月", style: "中线", days: 90, weights: { macro: 20, timing: 27, sentiment: 13, technical: 40 }, target: "far" },
+  { id: "1y", label: "1年", style: "长期趋势", days: 365, weights: { macro: 33, timing: 27, sentiment: 7, technical: 33 }, target: "far" },
 ]);
 
 export function holdingPeriodIndex(value) {
@@ -285,8 +286,6 @@ export function buildStockDecision(payload, context = {}) {
   const overheated = rsi != null && rsi >= 70;
   const rawTechnicalScore = technicalDecisionScore({ trend, histogram, rsi, nearSupport, nearPressure, riskReward: currentRiskReward, rangePosition });
   const technicalScore = profileSignalScore(rawTechnicalScore, "stock-analysis", analysisProfile);
-  const sectorWeak = sectorAvailable && (sectorScore <= 40 || (flowScore != null && flowScore <= 38));
-  const sectorSupportive = sectorAvailable && sectorScore >= 65 && (flowScore == null || flowScore >= 42);
   const sentimentCrowded = sentimentAvailable && (/狂热|拥挤/.test(sentiment?.phase || "") || sentiment?.tone === "warning");
   const sentimentWeak = sentimentAvailable && (/恶化|谨慎降温/.test(sentiment?.phase || "") || sentimentScore <= 30);
   const environmentDescription = `${macro?.regime || ""} ${macro?.stance || ""} ${timing?.label || ""}`;
@@ -301,55 +300,44 @@ export function buildStockDecision(payload, context = {}) {
   const composite = weightedComposite([
     { id: "macro", score: macroScore, weight: weights.macro },
     { id: "timing", score: timingScore, weight: weights.timing },
-    { id: "sector", score: sectorScore, weight: weights.sector },
     { id: "sentiment", score: sentimentModelScore, weight: weights.sentiment },
     { id: "technical", score: technicalScore, weight: weights.technical },
   ]);
 
   const sectorName = sector?.title || context.companyProfile?.sector || "所属板块待识别";
   const sectorPhase = sector?.phase || scoreLabel(sectorScore);
-  const sectorFact = sectorAvailable
-    ? `${sectorName}得分 ${sectorScore.toFixed(1)}${sector?.rank ? `、排名第${sector.rank}` : ""}`
-    : `${sectorName}，暂不把板块因素计入买入强度`;
   const sentimentFact = sentimentAvailable
     ? `${sentiment.phase || scoreLabel(sentimentScore)}（${sentimentScore.toFixed(1)}）`
     : "投资者情绪待恢复";
 
   let action;
-  if (held && (technicallyWeak || timingScore != null && timingScore < 30 || sectorWeak)) {
+  if (held && (technicallyWeak || timingScore != null && timingScore < 30)) {
     action = {
       code: "reduce-risk",
-      label: sectorWeak ? `${sectorName}偏弱，优先控制风险` : "趋势转弱，优先控制风险",
+      label: technicallyWeak ? "趋势转弱，优先控制风险" : "市场偏弱，优先控制风险",
       tone: "negative",
-      summary: `${sectorFact}；个股若收盘跌破失效位，应先减小风险，不用连续补仓对抗弱势。`,
+      summary: "个股若收盘跌破失效位，应先减小风险，不用连续补仓对抗弱势。",
     };
   } else if (held && (nearPressure || overheated || sentimentCrowded)) {
     action = {
       code: "take-profit",
       label: sentimentCrowded ? "情绪拥挤，压力区分批止盈" : "压力区分批止盈",
       tone: "caution",
-      summary: `${sectorFact}；${sentimentFact}。价格接近VRVP压力或动量偏热，保留核心仓位并分批保护收益。`,
+      summary: `${sentimentFact}。价格接近VRVP压力或动量偏热，保留核心仓位并分批保护收益。`,
     };
-  } else if (held && supportiveEnvironment && !sectorWeak && nearSupport && !technicallyWeak) {
+  } else if (held && supportiveEnvironment && nearSupport && !technicallyWeak) {
     action = {
       code: "scale-in-held",
-      label: sectorSupportive ? `${sectorName}共振，企稳后小幅加仓` : "支撑区企稳后可小幅加仓",
+      label: "支撑区企稳后可小幅加仓",
       tone: "positive",
-      summary: `${sectorFact}；市场允许承担风险，但仍要等价格在VRVP支撑区止跌企稳，再用小仓位验证。`,
+      summary: "市场允许承担风险，但仍要等价格在VRVP支撑区止跌企稳，再用小仓位验证。",
     };
   } else if (held) {
     action = {
       code: "hold",
-      label: sectorWeak ? "板块拖累，持有但不加仓" : "持有观察，不追加入",
-      tone: sectorWeak ? "caution" : "neutral",
-      summary: `${sectorFact}；${sentimentFact}。尚未触及主要压力或失效位，维持计划并等待量价确认。`,
-    };
-  } else if (sectorWeak) {
-    action = {
-      code: "avoid-weak-sector",
-      label: `${sectorName}偏弱，暂不买入`,
-      tone: "negative",
-      summary: `${sectorFact}，板块轮动与个股买点没有形成共振；即使价格靠近支撑，也先等待板块止跌或资金转强。`,
+      label: "持有观察，不追加入",
+      tone: "neutral",
+      summary: `${sentimentFact}。尚未触及主要压力或失效位，维持计划并等待量价确认。`,
     };
   } else if (technicallyWeak || extremeRiskEnvironment || sentimentWeak) {
     const gate = stabilizationGate({ technicallyWeak, timingAvailable, timingScore, environmentDescription, sentiment, sentimentScore });
@@ -358,51 +346,35 @@ export function buildStockDecision(payload, context = {}) {
       reason: gate.reason,
       label: gate.label,
       tone: "negative",
-      summary: `${sectorFact}；${sentimentFact}。${gate.detail}即使进入支撑区也不新增仓位，等待市场或价格结构恢复。`,
+      summary: `${sentimentFact}。${gate.detail}即使进入支撑区也不新增仓位，等待市场或价格结构恢复。`,
     };
   } else if (nearPressure || overheated) {
     action = {
       code: "wait-pullback",
-      label: sectorSupportive ? `${sectorName}强势，但等待回调` : "等待回调，不在压力区追高",
+      label: "等待回调，不在压力区追高",
       tone: "caution",
-      summary: `${sectorFact}；${sentimentFact}。板块强不等于当前价格便宜，接近压力区时优先等待更好的风险收益位置。`,
-    };
-  } else if (sectorSupportive && supportiveEnvironment && nearSupport && composite.score >= 62) {
-    action = {
-      code: "scale-in-sector",
-      label: riskConstrainedEnvironment || sentimentCrowded
-        ? `${sectorName}共振，支撑区受限建仓`
-        : `${sectorName}共振，支撑区小仓验证`,
-      tone: riskConstrainedEnvironment || sentimentCrowded ? "caution" : "positive",
-      summary: `${sectorFact}且市场择时偏强；价格进入VRVP支撑并企稳后可以分批验证。宏观偏防守或情绪拥挤时只缩小首笔仓位，不再覆盖有效的板块与价格共振。`,
-    };
-  } else if (sectorSupportive && supportiveEnvironment && currentRiskReward != null && currentRiskReward >= 1.5) {
-    action = {
-      code: "wait-sector-entry",
-      label: `${sectorName}领先，等待技术买点`,
-      tone: "positive",
-      summary: `${sectorFact}，但只有回到买入观察区或放量突破确认后才参与，避免把好板块等同于任意价格可买。`,
+      summary: `${sentimentFact}。接近压力区时优先等待更好的风险收益位置。`,
     };
   } else if (nearSupport && composite.score >= 58) {
     action = {
       code: "scale-in-carefully",
-      label: sectorAvailable ? `${sectorName}中性，支撑区小仓验证` : "支撑附近，小仓分批验证",
+      label: "支撑附近，小仓分批验证",
       tone: "neutral",
-      summary: `${sectorFact}；价格接近成交密集支撑，但证据尚未全面共振，首笔只使用计划仓位的一小部分。`,
+      summary: "价格接近成交密集支撑，首笔只使用计划仓位的一小部分，确认企稳后再考虑增加。",
     };
   } else if (!timingAvailable) {
     action = {
       code: "wait-data",
       label: "市场环境数据不足，先观察",
       tone: "caution",
-      summary: `${sectorFact}；技术点位可以观察，但市场择时尚不可用，暂不把单股信号升级为买入建议。`,
+      summary: "技术点位可以观察，但市场择时尚不可用，暂不把单股信号升级为买入建议。",
     };
   } else {
     action = {
       code: "wait-confirmation",
-      label: sectorAvailable ? `${sectorName}未共振，等待更清楚位置` : "等待回调或突破确认",
+      label: "等待回调或突破确认",
       tone: "neutral",
-      summary: `${sectorFact}；当前位于支撑与压力之间，没有低风险买点，等待回调或有效突破。`,
+      summary: "当前位于支撑与压力之间，没有低风险买点，等待回调或有效突破。",
     };
   }
 
@@ -418,7 +390,6 @@ export function buildStockDecision(payload, context = {}) {
   const availableCapabilities = [
     macroAvailable && "macro",
     timingAvailable && "timing",
-    sectorAvailable && "sector",
     sentimentAvailable && "sentiment",
     "technical",
     ...(context.companyResearchInsight?.capabilities || []),
@@ -461,7 +432,7 @@ export function buildStockDecision(payload, context = {}) {
       label: `${managerPreference.sectorLabel}不在经理当前偏好清单，等待`,
       tone: "caution",
       verb: "等待",
-      summary: `${action.summary} ${managerPreference.label}，因此本次不把技术或轮动强势直接升级为新建仓。`,
+      summary: `${action.summary} ${managerPreference.label}，因此本次不把技术强势直接升级为新建仓。`,
     };
   } else {
     action = {
@@ -484,7 +455,7 @@ export function buildStockDecision(payload, context = {}) {
     ? {
         dataState: "available",
         label: `${macro.regime} · 市场${timing.label}`,
-        guidance: `市场择时 ${timingScore.toFixed(1)}；${sectorFact}；情绪为${sentimentFact}。模型会以个股价格位置决定是否执行。`,
+        guidance: `市场择时 ${timingScore.toFixed(1)}；情绪为${sentimentFact}。模型会以个股价格位置决定是否执行。`,
         exposureBand: timing.exposureBand || "--",
         confidence: composite.confidence,
       }
@@ -492,14 +463,14 @@ export function buildStockDecision(payload, context = {}) {
       ? {
           dataState: "partial",
           label: `宏观数据待恢复 · 市场${timing.label}`,
-          guidance: `市场择时 ${timingScore.toFixed(1)}；${sectorFact}；情绪为${sentimentFact}。宏观缺失只降低建议强度，不再覆盖板块差异。`,
+          guidance: `市场择时 ${timingScore.toFixed(1)}；情绪为${sentimentFact}。宏观缺失只降低建议强度。`,
           exposureBand: timing.exposureBand || "--",
           confidence: composite.confidence === "高" ? "中" : composite.confidence,
         }
       : {
           dataState: "unavailable",
           label: "宏观/市场择时暂不可用",
-          guidance: `${sectorFact}；仅保留板块和个股技术观察，不提高仓位，等待市场环境数据恢复。`,
+          guidance: `仅保留个股技术观察，不提高仓位，等待市场环境数据恢复。`,
           exposureBand: "--",
           confidence: "低",
         };
@@ -524,15 +495,15 @@ export function buildStockDecision(payload, context = {}) {
       id: "sector",
       title: "所属板块",
       label: sectorAvailable ? `${sectorName} · ${sectorPhase}` : sectorName,
-      detail: sectorAvailable ? `轮动得分 ${sectorScore.toFixed(1)}${sector?.rank ? ` · 排名 ${sector.rank}` : ""} · 期限权重${weights.sector}%（已包含资金维度）` : "股票资料未匹配到11个一级板块",
-      tone: scoreTone(sectorScore),
+      detail: sectorAvailable ? `轮动得分 ${sectorScore.toFixed(1)}${sector?.rank ? ` · 排名 ${sector.rank}` : ""} · 仅供参考，不影响建议` : "股票资料未匹配到11个一级板块",
+      tone: "neutral",
     },
     {
       id: "flow",
       title: "板块资金",
       label: flowScore != null ? (sector.flowState || scoreLabel(flowScore)) : "数据待恢复",
-      detail: flowScore != null ? `资金证据 ${flowScore.toFixed(1)} · 作为板块轮动内部证据，不重复加权` : "没有用虚构资金流补齐空值",
-      tone: sector?.flowTone || scoreTone(flowScore),
+      detail: flowScore != null ? `资金证据 ${flowScore.toFixed(1)} · 仅供参考，不影响建议` : "没有用虚构资金流补齐空值",
+      tone: "neutral",
     },
     {
       id: "sentiment",
@@ -592,7 +563,7 @@ export function buildStockDecision(payload, context = {}) {
       requiredReturnPercent,
       hurdleLabel: `目标回报门槛：年化 ${analysisProfile.targetReturn}% · ${holdingPeriod.label}折算 ${requiredReturnPercent.toFixed(1)}%`,
     },
-    weightMethod: `宏观${weights.macro}% + 市场择时${weights.timing}% + 板块轮动${weights.sector}% + 投资者情绪${weights.sentiment}% + 个股技术${weights.technical}%`,
+    weightMethod: `宏观${weights.macro}% + 市场择时${weights.timing}% + 投资者情绪${weights.sentiment}% + 个股技术${weights.technical}%`,
     allocation: managerAllocationFor(managerId, allocationSignals),
     allocationPlan: managerAllocationRangeFor(managerId, allocationSignals),
   };
