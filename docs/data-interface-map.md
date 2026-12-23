@@ -10,7 +10,7 @@
 | 中国市场行情 | BaoStock；新浪财经仅作择时备用 | 择时指数、板块指数的代码并集，共用一次登录与进程内逐标的缓存 | 市场择时、板块轮动、资金流向 | 30 分钟 |
 | 美国及 ETF 行情 | IBKR TWS（本机已连接时）；否则或单个代码失败时回退 Yahoo Finance via yfinance | 择时代理、美国板块 ETF 与美国指数逐代码读取复权日线；中国缺失板块 ETF 仍走 yfinance | 市场择时、板块轮动、资金流向、个股分析、微观数据 | 30 分钟 |
 | 市场温度 | Yahoo Finance via yfinance | 11 个指数和 ETF 自 2000 年起的日线，一次批量读取，只使用已收盘数据 | 市场择时、组合目标仓位 | 6 小时 |
-| 顶底尺子 | Yahoo Finance via yfinance | 单只美股约 8 年复权日线，只使用已收盘数据 | 市场择时、个股分析 | 6 小时；判断存档在 `.local/price-ruler.sqlite3` |
+| 进出场卡与温度表 | Yahoo Finance via yfinance | SPY、QQQ、11 只板块 ETF 和持仓 / 查看过的美股，每只约 8 年复权日线，只使用已收盘数据 | 首页、个股分析 | 6 小时；判断存档在 `.local/price-ruler.sqlite3` |
 | 资金流模型 | 本地计算 | 直接复用板块轮动 OHLCV 与 `capitalFlow` 字段，不请求第三方 | 资金流向 | 跟随板块轮动 |
 
 ## 浏览器加载约定

@@ -25,7 +25,8 @@ from sector_constituents import SECTOR_CONSTITUENTS, SECTOR_TITLES, build_sector
 from macro_data import get_macro_dashboard
 from market_timing import apply_market_timing_range
 from market_timing_sources import get_market_timing_dashboard
-from price_ruler import get_price_ruler, run_daily_recorder
+from price_ruler import run_daily_recorder
+from trade_plan import get_temperatures, get_trade_plan
 from fx_rates import get_usd_cny_rate
 from ibkr_market_data import IbkrUnavailable, fetch_ibkr_bars, ibkr_contract_spec
 from market_data_hub import get_yfinance_latest_series, series_sources
@@ -689,8 +690,13 @@ class MarketDataHandler(BaseHTTPRequestHandler):
                 )
                 self.send_json(200, {"data": data})
                 return
-            if parsed.path == "/api/price-ruler":
-                self.send_json(200, {"data": get_price_ruler(params.get("symbol", [""])[0])})
+            if parsed.path == "/api/trade-plan":
+                data = get_trade_plan(*(params.get(key, [""])[0] for key in ("symbol", "sector", "since")))
+                self.send_json(200, {"data": data})
+                return
+            if parsed.path == "/api/temperatures":
+                held = [item for item in params.get("symbols", [""])[0].split(",") if item]
+                self.send_json(200, {"data": get_temperatures(held)})
                 return
             if parsed.path == "/api/company-research":
                 data = get_company_research(

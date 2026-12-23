@@ -22,6 +22,7 @@ npm run backtest -- --refresh-data          # 重新下载历史数据（默认�
 | `timing` | `market_timing.build_us_market` / `build_china_market` | 美股 2010 起、A股 2015 起，每周 | 分数能否预测后续收益、回撤、波动？按建议仓位操作是否优于同等平均仓位的固定持有？ |
 | `temperature` | `market_temperature.temperature_history`，与它替换的市场择时区间对比 | 美股 2010 起，每周 | 按市场温度上限控制总仓位，是否比原来的择时区间、固定仓位更好？ |
 | `ruler` | `price_ruler.ruler_frame` 与 `levels` 的折算表 | 美股 2014 起，每日 | 未来 63 个交易日的最高、最低价，落在“较强顶部 / 较差底部”以内的比例是否接近 80%？重建折算表用 `python -m backtest.price_ruler --write` |
+| `plan` | `trade_plan.batch_count` 与 `price_ruler.levels` | 美股 2008 起，每 21 个交易日 | 按进出场卡分批买入，和一次买完、只等底部、到价就卖相比，1 年后的回报和最差情况怎样？ |
 | `rotation` | `sector_rotation.build_sector_market`（美股 11 个 SPDR 板块） | 2019 起，每周 | 排名靠前的板块之后是否跑赢？（排名仅供参考，不参与决策；这里持续检验它有没有预测力） |
 | `stocks` | `signals/stock-analysis/decision.js` 的 `buildStockDecision`（30 只美股大盘股） | 2019 起，每 10 个交易日 | “买入”是否优于“等待”？综合分有无预测力？按决策价位执行是否优于直接持有？ |
 

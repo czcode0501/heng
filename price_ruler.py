@@ -1,4 +1,4 @@
-"""顶底尺子：一只美股或指数现在处在什么位置，未来 3 个月大概还有多少上下空间。
+"""进出场卡的价位引擎（顶底尺子）：一只美股或指数现在处在什么位置，未来 3 个月大概还有多少上下空间。
 
 - 位置（0–100）：价格偏离 200 日均线的程度，在自己过去 5 年里的排位。只描述现在，不预测涨跌。
 - 潜在顶部 / 底部：历史上 63 个交易日内碰到的最高 / 最低价，按该标的自己的波动折算。
@@ -18,7 +18,6 @@ import sqlite3
 import threading
 import time
 from contextlib import closing
-from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
@@ -42,7 +41,8 @@ FUNDS = frozenset(
     "SPY VOO IVV QQQ QQQM IWM RSP DIA VTI XLB XLC XLE XLF XLI XLK XLP XLRE XLU XLV XLY ^GSPC ^NDX ^IXIC ^DJI ^RUT".split()
 )
 SYMBOL_PATTERN = re.compile(r"^(?:\^[A-Z]{2,5}|[A-Z]{1,5}(?:-[A-Z]{1,2})?)$")
-MAX_TRACKED = 60
+MAX_TRACKED = 80
+RECENT_ROWS = 320  # 供已锁定的计划核对之后到过的价位
 
 _LOCK = threading.Lock()
 _CACHE: dict[str, dict] = {}
@@ -248,26 +248,36 @@ def get_price_ruler(value: str, *, fetcher=fetch_rows, records_path: Path = RECO
     previous = cached["result"] if cached and cached["result"].get("position") is not None else None
     try:
         rows = fetcher(symbol)
-        result, ttl = build_ruler(symbol, rows), CACHE_SECONDS
+        result, ttl, recent = build_ruler(symbol, rows), CACHE_SECONDS, rows[-RECENT_ROWS:]
         try:
             result["record"] = record_and_score(result, rows, records_path)
         except (sqlite3.Error, OSError) as error:
             print(f"price ruler record failed: {type(error).__name__}: {error}")
             result["record"] = None
     except Exception as error:
+        recent = cached["recent"] if cached else []
         issue = str(error) if isinstance(error, (ValueError, LookupError)) else f"{type(error).__name__}: 历史日线暂时不可用"
         result = {**previous, "status": "stale", "issue": issue} if _is_recent(previous) else {
             "status": "error", "symbol": symbol, "position": None, "issue": issue,
         }
         ttl = RETRY_SECONDS
     with _LOCK:
-        _CACHE[symbol] = {"expires": now + ttl, "result": result}
+        _CACHE[symbol] = {"expires": now + ttl, "result": result, "recent": recent}
     return dict(result)
 
 
-def get_market_rulers() -> list[dict]:
-    with ThreadPoolExecutor(max_workers=len(MARKET_SYMBOLS)) as executor:
-        return list(executor.map(get_price_ruler, MARKET_SYMBOLS))
+def price_since(symbol: str, day: str) -> dict | None:
+    """What happened after a locked plan's day. `close` lets the page rescale after splits or dividends."""
+    with _LOCK:
+        rows = (_CACHE.get(symbol) or {}).get("recent") or []
+    start = next((i for i, row in enumerate(rows) if row["date"] == day), None)
+    if start is None:
+        return None
+    later = rows[start + 1 :]
+    return {
+        "close": rows[start]["close"], "sessions": len(later), "latest": rows[-1]["close"],
+        "high": max((row["high"] for row in later), default=None), "low": min((row["low"] for row in later), default=None),
+    }
 
 
 def run_daily_recorder(interval_seconds: int = 60 * 60) -> None:

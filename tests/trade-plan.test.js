@@ -1,0 +1,89 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { positionRecordGuard } from "../position-guard.js";
+import { renderStockAnalysisMarkup } from "../signals/stock-analysis/view.js";
+import { loadLockedPlans, lockPlan, lockedPlanProgress, saveLockedPlans } from "../signals/trade-plan/locked-plans.js";
+import { lockedConclusion, planBudget, planConclusion, renderTemperatureTable, renderTradePlan } from "../signals/trade-plan/view.js";
+
+const layer = (kind, title, position, temperature, trend) => ({ kind, title, symbol: title, status: "live", asOf: "2026-12-23", position, temperature, trend });
+const plan = {
+  status: "live", symbol: "AMD", asOf: "2026-12-23", close: 100, waitDays: 63, environment: "cold",
+  layers: [layer("market", "大盘", 24, "偏冷", "mixed"), layer("sector", "板块", 20, "偏冷", "down"), layer("stock", "AMD", 43, "适中", "mixed")],
+  entries: [{ price: 100, sharePct: 50 }, { price: 80, sharePct: 50 }], exits: [130, 160], reviewPrice: 70, bottoms: [80, 70],
+  warningDropPct: 15, dropChancePct: 55, fromHighPct: -26, fromLowPct: 159.1, backtest: { from: "2014", top80Pct: 76, bottom80Pct: 75 }, record: { saved: 1, scored: 0 },
+};
+const sizing = { capital: 100000, cash: 50000, currentExposurePct: 20, targetExposurePct: 60, stockToBaseRate: 1, currency: "USD" };
+
+test("the card gives one conclusion with entries, exit reminders and a review price", () => {
+  const html = renderTradePlan(plan, { sizing });
+  for (const text of ["想买可以开始，分 2 批", "$80.00", "−20.0%", "$160.00", "到价不等于该卖", "不自动割肉", "四成以上", "data-lock-plan", "约 50 股"]) assert.ok(html.includes(text), text);
+  assert.doesNotMatch(html, /undefined|NaN|你的成本/);
+});
+
+test("a full portfolio blocks new buying in the conclusion and in the add button", () => {
+  const full = { ...sizing, currentExposurePct: 60 };
+  const budget = planBudget(plan, { sizing: full });
+  assert.equal(planConclusion(plan, { budget }).title, "先不买");
+  assert.match(planConclusion(plan, { held: true, budget }).title, /继续持有，先不加仓/);
+  const decision = { action: { verb: "等待", label: "x" } };
+  assert.equal(positionRecordGuard(decision, { plan, planBlocked: "总仓位已经到上限。" }).mode, "record-only");
+  assert.equal(positionRecordGuard(decision, { plan }).mode, "buy-plan");
+  assert.match(positionRecordGuard(decision, { plan, cost: 110 }).warnings[1], /高 10\.0%/);
+});
+
+test("holding value counts toward the single-stock limit and missing cash is not treated as zero", () => {
+  assert.equal(planBudget(plan, { sizing, quantity: 60 }).amount, 4000);
+  assert.equal(planBudget(plan, { sizing: null }).known, false);
+  assert.match(renderTradePlan(plan, {}), /填写现金或连接券商账户/);
+});
+
+test("a held stock shows results at the top and both bottoms", () => {
+  assert.match(renderTradePlan(plan, { position: { quantity: 10, cost: 80 }, sizing }), /你的成本 \$80\.00，按收盘价现在 \+25\.0%。<\/strong>涨到一般顶部是 \+62\.5%；跌到一般底部是 0\.0%，较差底部是 −12\.5%/);
+});
+
+test("a locked plan keeps its prices while the market falls and rescales after a split", () => {
+  const lock = lockPlan(plan);
+  const falling = lockedPlanProgress(lock, { close: 100, sessions: 10, latest: 82, high: 104, low: 81 });
+  assert.deepEqual(falling.entries.map(({ price, state }) => [price, state]), [[100, "start"], [80, "waiting"]]);
+  assert.equal(falling.daysLeft, 53);
+  assert.equal(lockedPlanProgress(lock, { close: 100, sessions: 63, latest: 95, high: 104, low: 85 }).entries[1].state, "expired");
+  const split = lockedPlanProgress(lock, { close: 50, sessions: 5, latest: 36, high: 52, low: 34 });
+  assert.deepEqual([split.entries[1].price, split.entries[1].state, split.review.reached], [40, "reached", true]);
+  assert.equal(lockedPlanProgress(lock, null), null);
+  assert.equal(lockedConclusion(falling).title, "等第二批：$80.00");
+  assert.match(lockedConclusion(split).title, /先检查买入理由/);
+  const html = renderTradePlan({ ...plan, since: { close: 100, sessions: 10, latest: 82, high: 135, low: 69 } }, { lock });
+  assert.match(html, /已经到过这个价，按计划在这里买/);
+  assert.match(html, /先看财报和新闻/);
+  assert.match(html, /data-clear-plan/);
+});
+
+test("locked plans survive a reload and damaged entries are ignored", () => {
+  const store = new Map();
+  const storage = { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => store.set(key, value) };
+  assert.equal(saveLockedPlans(storage, new Map([["AMD", lockPlan(plan)], ["BAD", { asOf: "x" }]])), true);
+  assert.deepEqual([...loadLockedPlans(storage).keys()], ["AMD"]);
+  storage.setItem("quant-desk.trade-plans.v1", "{oops");
+  assert.equal(loadLockedPlans(storage).size, 0);
+});
+
+test("the previous decision model is folded below the card, and stays open without a plan", () => {
+  const payload = { price: 100, currency: "USD", providerSymbol: "AMD", analysis: {}, chart: {} };
+  const withPlan = renderStockAnalysisMarkup(payload, { tradePlan: plan });
+  assert.ok(withPlan.indexOf("进出场卡") < withPlan.indexOf("原决策模型（仅供对照）"));
+  const without = renderStockAnalysisMarkup(payload, { tradePlan: { status: "error", entries: [], issue: "上市时间太短 <b>" } });
+  assert.match(without, /上市时间太短 &lt;b&gt;/);
+  assert.doesNotMatch(without, /原决策模型/);
+});
+
+test("temperature table sorts sectors from cold to hot and keeps failures visible", () => {
+  const html = renderTemperatureTable({
+    market: [layer("market", "标普 500", 24, "偏冷", "mixed")],
+    sectors: [layer("sectors", "医疗保健", 85, "偏热", "up"), { title: "能源", symbol: "XLE", position: null, issue: "x" }, layer("sectors", "工业", 19, "偏冷", "down")],
+    holdings: [],
+  });
+  assert.ok(html.indexOf("工业") < html.indexOf("医疗保健") && html.indexOf("医疗保健") < html.indexOf("能源"));
+  assert.match(html, /暂不可用/);
+  assert.match(html, /当前组合没有美股持仓/);
+  assert.match(renderTemperatureTable({ error: "断网" }), /断网/);
+});

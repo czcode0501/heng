@@ -63,6 +63,8 @@ import {
   renderStockAnalysisMarkup,
   renderStockDecisionDynamicMarkup,
 } from "./signals/stock-analysis/view.js";
+import { loadLockedPlans, lockPlan, saveLockedPlans } from "./signals/trade-plan/locked-plans.js";
+import { planBudget, planConclusion, renderTemperatureTable } from "./signals/trade-plan/view.js";
 import { buildCompanyManagerInsight, buildCompanyMethodComparison, companyResearchRefreshDelay } from "./signals/stock-analysis/company-research.js";
 import { renderCompanyAnalysisShell } from "./signals/stock-analysis/company-research-view.js";
 import {
@@ -212,7 +214,9 @@ const capitalConstituentRequests = new Map();
 let activeAnalysisResult = null;
 let activeAnalysisPayload = null;
 const analysisPayloadCache = new Map();
-const priceRulers = new Map();
+const tradePlans = new Map();
+const lockedPlans = loadLockedPlans(window.localStorage);
+const temperatureState = { key: null, expires: 0, data: null };
 let activeCompanyResearch = null;
 let activeCompanyAnalysisTab = "market";
 let companyResearchRefreshTimer;
@@ -283,6 +287,7 @@ const elements = {
   managerFirstPanel: document.querySelector("#manager-first-panel"),
   marketOpportunityPanel: document.querySelector("#market-opportunity-panel"),
   todayActionPanel: document.querySelector("#today-action-panel"),
+  temperaturePanel: document.querySelector("#temperature-panel"),
   managerHoldingsReview: document.querySelector("#manager-holdings-review"),
   portfolioTitle: document.querySelector("#portfolio-title"),
   holdingsBody: document.querySelector("#holdings-body"),
@@ -724,6 +729,7 @@ function renderActivePortfolio() {
   elements.customRiskState.textContent = riskLabel;
   elements.customRiskDetail.textContent = riskDetail;
   const brokerSnapshot = Object.values(brokerAccountSnapshots).find(Boolean);
+  refreshTemperatures();
   elements.todayActionPanel.innerHTML = renderOverviewActionPanel(buildOverviewActionModel({
     mode: "custom",
     portfolioName: portfolio.name,
@@ -842,6 +848,7 @@ function renderBrokerAccountOverview() {
   elements.brokerAccountSummary.innerHTML = rendered.summary;
   elements.brokerAllocation.innerHTML = rendered.allocation;
   elements.brokerPositionsBody.innerHTML = rendered.rows;
+  refreshTemperatures();
   elements.todayActionPanel.innerHTML = renderOverviewActionPanel(buildOverviewActionModel({
     mode: "broker",
     broker: snapshots.length
@@ -1689,7 +1696,11 @@ function renderSearchOptions(results) {
 function positionGuardFor(stock, cost) {
   const decision = activeStockDecision?.symbol === stock?.symbol ? activeStockDecision.decision : null;
   const sufficient = decision ? decisionDataSufficiency(decision).sufficient : false;
-  return positionRecordGuard(decision, { cost, sufficient });
+  const plan = decision ? tradePlans.get(stock?.providerSymbol || stock?.yahoo) : null;
+  const context = plan?.entries?.length ? getStockDecisionContext(stock) : null;
+  const budget = context ? planBudget(plan, { sizing: context.sizing, quantity: context.position?.quantity }) : null;
+  const planBlocked = budget?.known && !budget.affordable ? planConclusion(plan, { budget }).detail : "";
+  return positionRecordGuard(decision, { cost, sufficient, plan, planBlocked });
 }
 
 function updateAnalysisAddButton() {
@@ -1838,10 +1849,8 @@ function renderStockAnalysis(payload) {
     holdingDays: analysisHoldingDays,
     chartRange: analysisChartRange,
     context: decisionContext,
-    ruler: priceRulers.get(activeAnalysisResult?.providerSymbol),
-    rulerHolding: decisionContext.position
-      ? { cost: decisionContext.position.averageCost ?? decisionContext.position.cost }
-      : null,
+    tradePlan: tradePlans.get(activeAnalysisResult?.providerSymbol),
+    lockedPlan: lockedPlans.get(activeAnalysisResult?.providerSymbol) || null,
   });
   elements.analysisContent.innerHTML = renderCompanyAnalysisShell({
     marketMarkup,
@@ -1955,19 +1964,60 @@ function queueHoldingPeriodDecision(profile, immediate = false) {
   }, 140);
 }
 
-async function loadPriceRuler(result, requestId) {
+async function loadTradePlan(result, requestId) {
   const symbol = result.providerSymbol;
   if (result.currency !== "USD") return;
-  if (priceRulers.get(symbol)?.position == null) priceRulers.set(symbol, { status: "loading" });
+  if (!tradePlans.get(symbol)?.entries?.length) tradePlans.set(symbol, { status: "loading" });
   try {
-    const response = await fetch(`/api/price-ruler?${new URLSearchParams({ symbol })}`);
+    const params = new URLSearchParams({ symbol, sector: result.sectorId || "", since: lockedPlans.get(symbol)?.asOf || "" });
+    const response = await fetch(`/api/trade-plan?${params}`);
     const payload = await response.json();
-    if (!response.ok) throw new Error(payload?.error?.message || "顶底尺子读取失败");
-    priceRulers.set(symbol, payload.data);
+    if (!response.ok) throw new Error(payload?.error?.message || "进出场价位读取失败");
+    tradePlans.set(symbol, payload.data);
   } catch (error) {
-    priceRulers.set(symbol, { status: "error", position: null, issue: error.message });
+    tradePlans.set(symbol, { status: "error", entries: [], issue: error.message });
   }
   if (requestId === analysisRequestId && activeAnalysisPayload) renderStockAnalysis(activeAnalysisPayload);
+}
+
+function changeLockedPlan(lock) {
+  const symbol = activeAnalysisResult?.providerSymbol;
+  const plan = tradePlans.get(symbol);
+  if (!symbol) return;
+  if (lock && plan?.entries?.length) lockedPlans.set(symbol, lockPlan(plan));
+  else lockedPlans.delete(symbol);
+  if (!saveLockedPlans(window.localStorage, lockedPlans)) showToast("浏览器没有保存成功，关闭页面后计划会丢失");
+  loadTradePlan(activeAnalysisResult, analysisRequestId);
+}
+
+function heldUsSymbols() {
+  const positions = isBrokerPortfolioMode()
+    ? Object.values(brokerAccountSnapshots).filter(Boolean).flatMap((snapshot) => snapshot.positions || [])
+    : activeCustomPortfolio()?.positions || [];
+  return [...new Set(positions
+    .filter((position) => (position.currency || stockBySymbol(position.symbol)?.currency) === "USD")
+    .map((position) => position.symbol))].sort();
+}
+
+/** 只在持仓变化或数据超过 30 分钟时重新读取；失败 1 分钟后才重试。 */
+async function refreshTemperatures() {
+  const key = heldUsSymbols().join(",");
+  if (key === temperatureState.key && Date.now() < temperatureState.expires) return;
+  Object.assign(temperatureState, { key, expires: Date.now() + 30 * 60 * 1000 });
+  if (!temperatureState.data) elements.temperaturePanel.innerHTML = renderTemperatureTable(null);
+  let data;
+  try {
+    const response = await fetch(`/api/temperatures?${new URLSearchParams({ symbols: key })}`);
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload?.error?.message || "数据源暂时不可用");
+    data = payload.data;
+  } catch (error) {
+    data = { error: error.message };
+    if (temperatureState.key === key) temperatureState.expires = Date.now() + 60 * 1000;
+  }
+  if (temperatureState.key !== key) return;
+  temperatureState.data = data;
+  elements.temperaturePanel.innerHTML = renderTemperatureTable(data);
 }
 
 async function openStockAnalysis(result, focusSelector = "", options = {}) {
@@ -1998,7 +2048,7 @@ async function openStockAnalysis(result, focusSelector = "", options = {}) {
   if (!elements.analysisDialog.open) elements.analysisDialog.showModal();
 
   loadCompanyResearch(result, requestId);
-  loadPriceRuler(result, requestId);
+  loadTradePlan(result, requestId);
 
   const contextRefresh = signalPreloader.load()
     .then((bootstrap) => hydrateSignalWorkspaces(bootstrap.workspaces))
@@ -2101,6 +2151,13 @@ elements.portfolioList.addEventListener("click", (event) => {
   if (resolveWorkspaceRoute(window.location.hash).workspace !== "overview") window.location.hash = "overview";
   render();
   updateAnalysisAddButton();
+});
+
+elements.temperaturePanel.addEventListener("click", (event) => {
+  const symbol = event.target.closest("[data-temperature-symbol]")?.dataset.temperatureSymbol;
+  if (!symbol) return;
+  const stock = stockBySymbol(symbol);
+  openStockAnalysis({ ...stock, symbol, providerSymbol: stock?.yahoo || symbol, name: stock?.name || symbol, market: stock?.market || "美股", currency: "USD" });
 });
 
 elements.todayActionPanel.addEventListener("click", (event) => {
@@ -3048,6 +3105,8 @@ elements.analysisAddButton.addEventListener("click", () => {
 });
 elements.analysisContent.addEventListener("click", (event) => {
   if (event.target.closest("[data-retry-analysis]") && activeAnalysisResult) openStockAnalysis(activeAnalysisResult);
+  if (event.target.closest("[data-lock-plan]")) changeLockedPlan(true);
+  if (event.target.closest("[data-clear-plan]")) changeLockedPlan(false);
 });
 elements.analysisDialog.addEventListener("click", (event) => {
   if (event.target === elements.analysisDialog) {

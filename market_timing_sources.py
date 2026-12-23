@@ -15,7 +15,6 @@ from urllib.request import Request, urlopen
 
 from market_data_hub import describe_us_source, get_baostock_series, get_yfinance_series
 from market_temperature import get_market_temperature
-from price_ruler import get_market_rulers
 from market_timing import build_china_market, build_us_market
 
 
@@ -144,7 +143,6 @@ def fetch_us_market(force: bool = False) -> dict:
     source = {**describe_us_source(US_SERIES.values()), "isFallback": False}
     market = build_us_market(series, source)
     market["temperature"] = get_market_temperature()
-    market["rulers"] = get_market_rulers()
     return market
 
 

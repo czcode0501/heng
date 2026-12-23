@@ -1,4 +1,4 @@
-"""Command line: python -m backtest [--quick] [--suite timing,temperature,rotation,stocks,ruler] [--check] [--update-baseline]."""
+"""Command line: python -m backtest [--quick] [--suite timing,temperature,rotation,stocks,ruler,plan] [--check] [--update-baseline]."""
 
 from __future__ import annotations
 
@@ -13,11 +13,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from backtest import data, price_ruler, report, rotation, stocks, temperature, timing  # noqa: E402
+from backtest import data, price_ruler, report, rotation, stocks, temperature, timing, trade_plan  # noqa: E402
 
 # 每隔多少个交易日取一个决策点。快速模式用于日常改模型后的自检，完整模式用于正式结论。
 STEPS = {"full": {"timing": 5, "rotation": 5, "stocks": 10}, "quick": {"timing": 20, "rotation": 20, "stocks": 40}}
-SUITES = ("timing", "temperature", "rotation", "stocks", "ruler")
+SUITES = ("timing", "temperature", "rotation", "stocks", "ruler", "plan")
 
 
 def git_state() -> dict:
@@ -32,7 +32,7 @@ def git_state() -> dict:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="backtest", description="衡策决策模型的逐点历史回放")
     parser.add_argument("--quick", action="store_true", help="稀疏采样，几分钟内完成；用于改模型后的日常自检")
-    parser.add_argument("--suite", default=",".join(SUITES), help="要报告的套件：timing,temperature,rotation,stocks,ruler（依赖会自动运行）")
+    parser.add_argument("--suite", default=",".join(SUITES), help="要报告的套件：timing,temperature,rotation,stocks,ruler,plan（依赖会自动运行）")
     parser.add_argument("--refresh-data", action="store_true", help="重新下载历史数据（默认使用 24 小时内的本地缓存）")
     parser.add_argument("--check", action="store_true", help="任一指标相对基线退步超出容差时以退出码 1 结束")
     parser.add_argument("--update-baseline", action="store_true", help="把本次结果写入 backtest/baseline.json（需提交）")
@@ -86,6 +86,9 @@ def main(argv: list[str] | None = None) -> int:
     if "ruler" in needed:
         print("[backtest] 顶底尺子回放…", flush=True)
         results["ruler"] = price_ruler.run(us)
+    if "plan" in needed:
+        print("[backtest] 进出场卡回放…", flush=True)
+        results["plan"] = trade_plan.run(us)
 
     if "timing" in requested:
         metrics.update(timing.key_metrics(results["timing"]))
@@ -103,6 +106,9 @@ def main(argv: list[str] | None = None) -> int:
     if "ruler" in requested:
         metrics.update(price_ruler.key_metrics(results["ruler"]))
         sections.append(price_ruler.markdown(results["ruler"]))
+    if "plan" in requested:
+        metrics.update(trade_plan.key_metrics(results["plan"]))
+        sections.append(trade_plan.markdown(results["plan"]))
 
     meta = {"mode": mode, "dataEnd": data_end, "createdAt": datetime.now().isoformat(timespec="seconds"), **git_state()}
     baseline = report.load_baseline(mode)

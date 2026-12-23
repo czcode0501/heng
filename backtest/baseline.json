@@ -25,7 +25,9 @@
       "ruler.fund.top_error": 0.06,
       "ruler.fund.bottom_error": 0.06,
       "ruler.stock.top_error": 0.04,
-      "ruler.stock.bottom_error": 0.05
+      "ruler.stock.bottom_error": 0.05,
+      "plan.mean_f252": 0.2117016765943676,
+      "plan.worst10_f252": -0.12309409731280713
     },
     "createdAt": "2026-10-23T19:27:24",
     "commit": "bcbd029",
@@ -57,7 +59,9 @@
       "ruler.fund.top_error": 0.06,
       "ruler.fund.bottom_error": 0.06,
       "ruler.stock.top_error": 0.04,
-      "ruler.stock.bottom_error": 0.05
+      "ruler.stock.bottom_error": 0.05,
+      "plan.mean_f252": 0.2117016765943676,
+      "plan.worst10_f252": -0.12309409731280713
     },
     "createdAt": "2026-10-23T19:28:39",
     "commit": "bcbd029",

@@ -1,4 +1,4 @@
-import { renderPriceRuler } from "../price-ruler/view.js";
+import { renderTradePlan } from "../trade-plan/view.js";
 import { getTrendPresentation } from "../../search-flow.js";
 import { renderTechnicalChart } from "../micro-data/view.js";
 import {
@@ -328,8 +328,14 @@ export function renderStockAnalysisMarkup(payload, options = {}) {
     indicatorConfig: chart.indicatorConfig || {},
     dataWindow: chart.dataWindow || {},
   };
-  return `${renderPriceRuler(options.ruler, { holding: options.rulerHolding })}
-  ${renderBeginnerDecision(payload, { ...options, holdingPeriod })}
+  const plan = options.tradePlan;
+  const decisionCard = renderBeginnerDecision(payload, { ...options, holdingPeriod });
+  // 有进出场卡时，它是唯一结论；原决策模型收起，只供对照。
+  const legacy = plan && (plan.status === "loading" || plan.entries?.length)
+    ? `<details class="stock-raw-data-mode stock-legacy-decision"><summary><span><strong>原决策模型（仅供对照）</strong><small>综合宏观、择时、情绪和技术形态，结论可能和上面不同，以进出场卡为准</small></span><em>展开</em></summary><div class="stock-raw-data-content">${decisionCard}</div></details>`
+    : decisionCard;
+  return `${renderTradePlan(plan, { position: options.context?.position, sizing: options.context?.sizing, lock: options.lockedPlan })}
+  ${legacy}
   <details class="stock-raw-data-mode">
     <summary><span><strong>原始行情与完整指标</strong><small>技术指标、K线、VRVP 与样本区间</small></span><em>展开</em></summary>
     <div class="stock-raw-data-content">

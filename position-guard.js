@@ -7,7 +7,18 @@ function finite(value) {
   return Number.isFinite(number) ? number : null;
 }
 
-export function positionRecordGuard(decision, { cost, sufficient = true } = {}) {
+export function positionRecordGuard(decision, { cost, sufficient = true, plan = null, planBlocked = "" } = {}) {
+  // 有进出场卡时以它为准：可以分批买，但提醒不要一次买满、不要明显高于第一批价格。
+  if (plan?.entries?.length && planBlocked) {
+    return { mode: "record-only", requiresAcknowledgement: true, buttonLabel: "记录已成交持仓", title: "记录已在券商成交的持仓", submitLabel: "记录这笔成交", warnings: [`进出场卡的结论是“先不买”：${planBlocked}仅在你已在券商成交时记录。`] };
+  }
+  if (plan?.entries?.length) {
+    const first = finite(plan.entries[0].price);
+    const paid = finite(cost);
+    const notes = [`进出场卡建议分 ${plan.entries.length} 批，第一批约 ${plan.entries[0].sharePct}%，不要一次买满。`];
+    if (first && paid && paid > first * 1.03) notes.push(`买入价比计划的第一批价格高 ${((paid / first - 1) * 100).toFixed(1)}%。`);
+    return { mode: "buy-plan", requiresAcknowledgement: false, buttonLabel: "添加到组合", title: "设置建仓数量", submitLabel: "确认加入组合", warnings: notes };
+  }
   const verb = decision?.action?.verb || null;
   const buyPlan = verb === "买入";
   const warnings = [];
