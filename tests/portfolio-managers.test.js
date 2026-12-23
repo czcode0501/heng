@@ -1,6 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 
 import {
   DEFAULT_PORTFOLIO_MANAGER_ID,
@@ -11,9 +10,7 @@ import {
   resolvePortfolioManager,
   managerAllocationRangeFor,
 } from "../portfolio-managers.js";
-import { renderPortfolioManagerPanel } from "../portfolio-manager-view.js";
 import { buildStockDecision } from "../signals/stock-analysis/decision.js";
-import { renderStockAnalysisMarkup } from "../signals/stock-analysis/view.js";
 
 const payload = {
   providerSymbol: "AAPL",
@@ -48,10 +45,6 @@ const liveContext = {
   sentiment: { score: 60, phase: "健康风险偏好", tone: "positive" },
   companyProfile: { sector: "信息技术" },
 };
-
-const appSource = readFileSync(new URL("../app.js", import.meta.url), "utf8");
-const indexSource = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-const styles = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
 
 test("manager catalog exposes distinct, switchable investment mandates", () => {
   assert.ok(PORTFOLIO_MANAGERS.length >= 7);
@@ -223,47 +216,4 @@ test("a company data conflict above one percent blocks an otherwise executable b
   assert.equal(conflicted.action.verb, "等待");
   assert.equal(conflicted.action.code, "company-source-conflict");
   assert.match(conflicted.action.summary, /超过1%/);
-});
-
-test("portfolio manager panel and stock analysis expose the active methodology accessibly", () => {
-  const panel = renderPortfolioManagerPanel("marks", { portfolioName: "稳健组合" });
-  assert.match(panel, /<details class="manager-workbench-details">/);
-  assert.match(panel, /<summary[^>]*>.*查看完整方法/s);
-  assert.match(panel, /data-portfolio-manager-select/);
-  assert.match(panel, /aria-describedby="portfolio-manager-method"/);
-  assert.match(panel, /霍华德·马克斯/);
-  assert.match(panel, /selected/);
-  assert.match(panel, /稳健组合/);
-
-  const analysis = renderStockAnalysisMarkup(payload, {
-    holdingPeriod: "3m",
-    context: { ...liveContext, managerId: "marks" },
-  });
-  assert.match(analysis, /投资方法/);
-  assert.match(analysis, /霍华德·马克斯/);
-  assert.match(analysis, /数据覆盖/);
-  assert.match(analysis, /公开方法论映射.*非本人观点.*非授权.*非真实持仓.*非收益承诺/);
-});
-
-test("manager identity is primary while method remains a clear explanation", () => {
-  const panel = renderPortfolioManagerPanel("buffett");
-  assert.match(panel, /当前投资经理/);
-  assert.ok(panel.indexOf("沃伦·巴菲特") < panel.indexOf("质量价值"));
-  assert.match(panel, /质量价值/);
-  assert.match(panel, /warren-buffett-avatar/);
-  assert.match(panel, /alt="沃伦·巴菲特头像"/);
-  assert.match(panel, /切换投资经理/);
-  assert.match(panel, /第一次选择/);
-  assert.match(panel, /不是适当性建议/);
-});
-
-test("dashboard wires the manager panel to portfolio state and responsive styling", () => {
-  assert.match(indexSource, /id="portfolio-manager-panel"/);
-  assert.match(appSource, /renderPortfolioManagerPanel/);
-  assert.match(appSource, /data-portfolio-manager-select/);
-  assert.match(appSource, /assignPortfolioManager/);
-  assert.match(styles, /\.portfolio-manager-panel\s*\{/);
-  assert.match(styles, /\.manager-select-field select\s*\{[^}]*appearance:\s*none/s);
-  assert.match(styles, /@media \(max-width:\s*760px\)[\s\S]*\.portfolio-manager-panel/s);
-  assert.match(styles, /html\s*\{[^}]*overflow-x:\s*hidden/s);
 });

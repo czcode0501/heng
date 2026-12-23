@@ -1,4 +1,3 @@
-import { renderSignalTimeRangeControl, signalTimeRangeLabel } from "../time-range.js";
 
 const CHART_WIDTH = 920;
 const CHART_HEIGHT = 640;
@@ -207,53 +206,4 @@ export function renderTechnicalChart(market, options = {}) {
       <article><span>成交均价（VWAP）</span><strong>${vwap == null ? "还不能计算" : formatChartValue(vwap, valueUnit, currency)}</strong><small>${vwapDistance == null ? "缺少成交量，请等待数据恢复" : `现价${vwapDistance >= 0 ? "高于" : "低于"}成交均价 ${Math.abs(vwapDistance).toFixed(2)}%`}</small></article>
     </div>
   </section>`;
-}
-
-function renderMarket(market, selections, activeId, range) {
-  if (market.status !== "live" || !market.candles?.length) return renderUnavailableMarket(market, selections, activeId);
-  const summary = market.summary || {};
-  const change = finite(summary.changePercent);
-  const vacuum = market.profile?.vacuumZones?.[0];
-  return `<article class="micro-market-panel ${escapeHtml(market.id)}" aria-labelledby="micro-${escapeHtml(market.id)}-title">
-    <header class="micro-market-heading"><div><span>${market.id === "china" ? "CN" : "US"}</span><div><small>${market.id === "china" ? "CHINA MARKET" : "UNITED STATES"}</small><h3 id="micro-${escapeHtml(market.id)}-title">${escapeHtml(market.instrument.title)}</h3><p>价格：${escapeHtml(market.instrument.priceLabel)}点位 · 订单流代理：${escapeHtml(market.instrument.carrier)}</p></div></div>${renderIndexSelect(market, selections, activeId)}</header>
-    <section class="micro-summary-strip" aria-label="${escapeHtml(market.instrument.title)}区间摘要">
-      <div><span>最新点位</span><strong>${formatIndexPoints(summary.close)}</strong><small class="${change >= 0 ? "positive" : "negative"}">${change >= 0 ? "+" : ""}${change.toFixed(2)}% · ${escapeHtml(signalTimeRangeLabel(range))}</small></div>
-      <div><span>买方估算</span><strong>${finite(summary.buyShare).toFixed(1)}%</strong><small>主动成交代理</small></div>
-      <div><span>卖方估算</span><strong>${finite(summary.sellShare).toFixed(1)}%</strong><small>主动成交代理</small></div>
-      <div><span>净量差 Delta</span><strong class="${finite(summary.delta) >= 0 ? "positive" : "negative"}">${finite(summary.delta) >= 0 ? "+" : ""}${compactVolume(summary.delta)}</strong><small>买方估算 − 卖方估算</small></div>
-    </section>
-    ${renderTechnicalChart(market, { title: "价格、成交密集区与动量", eyebrow: "价格与估算成交方向", valueUnit: "points", ariaLabel: `${market.instrument.title}价格、ETF成交方向估算、历史成交密集区、价格强弱、趋势动量和成交均价走势图。移动鼠标或使用左右方向键查看具体时间。` })}
-    <section class="micro-level-grid" aria-label="关键点位结构">
-      <article><span>支撑位</span><strong>${formatIndexPoints(market.profile.support)}</strong><p>当前指数点位下方最近的ETF成交密集映射区。</p></article>
-      <article><span>成交最密集价位（POC）</span><strong>${formatIndexPoints(market.profile.poc)}</strong><p>这个区间成交最多，价格回到附近时重点观察能否站稳，再决定是否行动。</p></article>
-      <article><span>压力位</span><strong>${formatIndexPoints(market.profile.resistance)}</strong><p>当前指数点位上方最近的ETF成交密集映射区。</p></article>
-      <article><span>低成交真空区</span><strong>${vacuum ? `${formatIndexPoints(vacuum.low)} – ${formatIndexPoints(vacuum.high)}` : "未识别"}</strong><p>代理成交接受度较低，指数点位穿越时可能加速。</p></article>
-    </section>
-    <footer class="micro-data-footnote"><span>价格：${escapeHtml(market.source?.price || market.instrument.priceLabel)} · 订单流代理：${escapeHtml(market.source?.flow || market.instrument.carrier)}</span><span>${escapeHtml(market.source?.name)} · ${escapeHtml(market.source?.access)} · ${escapeHtml(market.dataWindow?.interval)} · 对齐${escapeHtml(market.dataWindow?.observations)}根</span></footer>
-  </article>`;
-}
-
-function header(status = "正在连接数据") {
-  return `<header class="workspace-intro micro-workspace-intro"><div><p class="eyebrow">价格与成交结构</p><h2>微观数据 · 指数量价结构</h2><p>这里看价格走到哪里、哪些区间成交最密集，以及上涨或下跌动力是否跟得上；成交方向由高流动性ETF估算。</p></div><span class="structure-status">${escapeHtml(status)}</span></header>`;
-}
-
-export function renderMicroWorkspaceLoading() {
-  return `${header("正在读取分钟数据")}<section class="micro-loading" aria-busy="true"><strong>正在构建中美指数量价结构</strong><p>读取分钟K线，并计算估算订单流与可见范围成交量轮廓。</p></section>`;
-}
-
-export function renderMicroWorkspaceError(message) {
-  return `${header("数据连接失败")}<section class="micro-error" role="alert"><strong>暂时无法生成微观量价分析</strong><p>${escapeHtml(message)}</p><small>先不要依据本页行动。请稍后重新进入本页；系统不会用虚构数据替代真实行情。</small></section>`;
-}
-
-export function renderMicroWorkspace(payload, options = {}) {
-  const range = options.range || "1m";
-  const customStart = options.customStart || "";
-  const markets = Array.isArray(payload?.markets) ? payload.markets : [];
-  const live = markets.filter(({ status }) => status === "live").length;
-  const selections = options.selections || {};
-  return `${header(live === markets.length && markets.length ? "数据通过" : live ? "部分数据可用" : "等待数据")}
-    ${renderSignalTimeRangeControl({ range, customStart, scope: "micro-data" })}
-    <section class="micro-method-note"><div><strong>指数点位 + ETF订单流代理</strong><p>指数本身不可直接成交。K线、支撑和压力使用指数点位；买卖量由同一时刻ETF的收盘位置与实体方向估算，并映射到指数点位区间。</p></div><span>不等同于 Level 2 挂单簿</span></section>
-    <section class="micro-market-stack" aria-label="中国与美国代表性指数量价结构">${markets.map((market) => renderMarket(market, payload.selections?.[market.id], selections[market.id], range)).join("")}</section>
-    <p class="micro-license-note">${escapeHtml(payload?.methodology?.disclaimer || "当前为OHLCV估算订单流，不构成单独买卖依据。")}</p>`;
 }

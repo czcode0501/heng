@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 
+from market_temperature import get_market_temperature, is_current
 from price_ruler import FUNDS, HORIZON, get_price_ruler, normalize_symbol, price_since
 from sector_rotation_sources import US_SECTORS
 
@@ -98,6 +99,11 @@ def get_temperatures(held: list[str]) -> dict:
         "holdings": [(symbol, symbol) for symbol in dict.fromkeys(holdings)],
     }
     symbols = list(dict.fromkeys(symbol for rows in groups.values() for symbol, _ in rows))
-    with ThreadPoolExecutor(max_workers=6) as executor:
+    with ThreadPoolExecutor(max_workers=7) as executor:
+        temperature = executor.submit(get_market_temperature)
         rulers = dict(zip(symbols, executor.map(get_price_ruler, symbols)))
-    return {name: [{**_layer(name, title, rulers[symbol]), "symbol": symbol} for symbol, title in rows] for name, rows in groups.items()}
+    cap = temperature.result()
+    if cap.get("positionCapPct") is not None and not is_current(cap):
+        cap = {"status": "error", "positionCapPct": None, "issue": f"市场温度停在 {cap.get('asOf')}"}
+    rows = {name: [{**_layer(name, title, rulers[symbol]), "symbol": symbol} for symbol, title in items] for name, items in groups.items()}
+    return {**rows, "cap": {key: cap.get(key) for key in ("status", "asOf", "positionCapPct", "issue")}}

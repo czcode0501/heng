@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 import {
   formatMicroMarketTime,
   getMicroChartPoint,
-  renderMicroWorkspace,
 } from "../signals/micro-data/view.js";
 
 const payload = {
@@ -52,37 +51,4 @@ test("micro chart pointer returns candle time and estimated buyer/seller flow", 
 test("micro chart keeps the exchange-local timestamp instead of converting browser timezone", () => {
   assert.equal(formatMicroMarketTime("2026-08-14T09:35:00+08:00"), "08/14 09:35");
   assert.equal(formatMicroMarketTime("2026-08-14T09:30:00-04:00"), "08/14 09:30");
-});
-
-test("micro workspace renders unified ranges, candlesticks, order flow, profile and honest labels", () => {
-  const html = renderMicroWorkspace(payload, { range: "1d", customStart: "", selections: { china: "csi300" } });
-
-  assert.match(html, /1日/);
-  assert.match(html, /1周/);
-  assert.match(html, /1月/);
-  assert.match(html, /3月/);
-  assert.match(html, /1年/);
-  assert.match(html, /data-micro-chart/);
-  assert.match(html, /成交方向估算/);
-  assert.match(html, /买方估算/);
-  assert.match(html, /卖方估算/);
-  assert.match(html, /历史成交密集区/);
-  assert.match(html, /成交均价（估算）/);
-  assert.match(html, /强弱指标（RSI 14）· 5分钟/);
-  assert.match(html, /趋势动量（MACD 12,26,9）/);
-  assert.match(html, /历史成交密集区（VRVP）/);
-  assert.doesNotMatch(html, />PRICE × TECHNICAL EVIDENCE</);
-  assert.match(html, /micro-vwap-line/);
-  assert.match(html, /micro-rsi-line/);
-  assert.match(html, /micro-macd-line/);
-  assert.match(html, /micro-macd-histogram/);
-  assert.match(html, /data-indicator-values/);
-  assert.match(html, /支撑位/);
-  assert.match(html, /压力位/);
-  assert.match(html, /低成交真空区/);
-  assert.match(html, /不等同于 Level 2 挂单簿/);
-  assert.match(html, /4,785\.76\s*点/);
-  assert.doesNotMatch(html, /[¥$]4,785\.76/);
-  assert.match(html, /价格：沪深300指数点位/);
-  assert.match(html, /订单流代理：510300 沪深300ETF/);
 });

@@ -4,10 +4,8 @@ import { readFileSync } from "node:fs";
 
 const styles = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
 
-test("mobile navigation hides expanded desktop subdirectories and keeps icon links compact", () => {
+test("mobile navigation keeps both page names readable", () => {
   const mobileRules = styles.slice(styles.lastIndexOf("@media (max-width: 760px)"));
-  assert.match(mobileRules, /\.nav-disclosure-panel\s*\{[^}]*display:\s*none\s*!important/s);
-  assert.match(mobileRules, /\.nav-disclosure-label[^}]*\.nav-chevron\s*\{[^}]*display:\s*none/s);
-  assert.match(mobileRules, /\.brand\s*>\s*div\s*\{[^}]*display:\s*none/s);
-  assert.match(mobileRules, /\.workspace-nav\s*\{[^}]*flex-direction:\s*row[^}]*flex-wrap:\s*nowrap/s);
+  assert.match(mobileRules, /\.sidebar \.nav-link\s*\{[^}]*width:\s*auto/s);
+  assert.doesNotMatch(styles, /\.nav-link\s*\{\s*font-size:\s*0[;\s}]/);
 });

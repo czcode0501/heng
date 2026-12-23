@@ -3,7 +3,7 @@ import test from "node:test";
 import { positionRecordGuard } from "../position-guard.js";
 import { renderStockAnalysisMarkup } from "../signals/stock-analysis/view.js";
 import { loadLockedPlans, lockPlan, lockedPlanProgress, saveLockedPlans } from "../signals/trade-plan/locked-plans.js";
-import { crashWarning, lockedConclusion, planBudget, planConclusion, renderTemperatureTable, renderTradePlan } from "../signals/trade-plan/view.js";
+import { crashWarning, lockedConclusion, planBudget, planConclusion, renderTemperatureTable, renderTradePlan, temperatureCell } from "../signals/trade-plan/view.js";
 
 const layer = (kind, title, position, temperature, trend) => ({ kind, title, symbol: title, status: "live", asOf: "2026-12-23", position, temperature, trend });
 const plan = {
@@ -25,10 +25,9 @@ test("a full portfolio blocks new buying in the conclusion and in the add button
   const budget = planBudget(plan, { sizing: full });
   assert.equal(planConclusion(plan, { budget }).title, "先不买");
   assert.match(planConclusion(plan, { held: true, budget }).title, /继续持有，先不加仓/);
-  const decision = { action: { verb: "等待", label: "x" } };
-  assert.equal(positionRecordGuard(decision, { plan, planBlocked: "总仓位已经到上限。" }).mode, "record-only");
-  assert.equal(positionRecordGuard(decision, { plan }).mode, "buy-plan");
-  assert.match(positionRecordGuard(decision, { plan, cost: 110 }).warnings[1], /高 10\.0%/);
+  assert.equal(positionRecordGuard({ plan, planBlocked: "总仓位已经到上限。" }).requiresAcknowledgement, true);
+  assert.equal(positionRecordGuard({ plan }).requiresAcknowledgement, false);
+  assert.match(positionRecordGuard({ plan, cost: 110 }).warnings[1], /高 10\.0%/);
 });
 
 test("holding value counts toward the single-stock limit and missing cash is not treated as zero", () => {
@@ -73,13 +72,26 @@ test("locked plans survive a reload and damaged entries are ignored", () => {
   assert.equal(loadLockedPlans(storage).size, 0);
 });
 
-test("the previous decision model is folded below the card, and stays open without a plan", () => {
+test("the stock page shows only the card, with charts folded below it", () => {
   const payload = { price: 100, currency: "USD", providerSymbol: "AMD", analysis: {}, chart: {} };
   const withPlan = renderStockAnalysisMarkup(payload, { tradePlan: plan });
-  assert.ok(withPlan.indexOf("进出场卡") < withPlan.indexOf("原决策模型（仅供对照）"));
-  const without = renderStockAnalysisMarkup(payload, { tradePlan: { status: "error", entries: [], issue: "上市时间太短 <b>" } });
-  assert.match(without, /上市时间太短 &lt;b&gt;/);
-  assert.doesNotMatch(without, /原决策模型/);
+  assert.ok(withPlan.indexOf("进出场卡") < withPlan.indexOf("stock-raw-data-mode"));
+  assert.doesNotMatch(withPlan, /原决策模型|个股决策卡|经理/);
+  assert.match(renderStockAnalysisMarkup(payload, { tradePlan: { status: "error", entries: [], issue: "上市时间太短 <b>" } }), /上市时间太短 &lt;b&gt;/);
+  assert.match(renderStockAnalysisMarkup({ ...payload, currency: "CNY" }, {}), /只支持美股/);
+});
+
+test("share counts are withheld when the temperature limit or the exchange rate is missing", () => {
+  assert.match(renderTradePlan(plan, { sizing: { ...sizing, targetExposurePct: null } }), /市场温度暂时读不到/);
+  assert.match(renderTradePlan(plan, { sizing: { ...sizing, stockToBaseRate: null } }), /没有美元汇率/);
+  assert.equal(planBudget(plan, { sizing: { ...sizing, targetExposurePct: null } }).known, false);
+});
+
+test("a holding cell never invents a temperature", () => {
+  assert.equal(temperatureCell(null, true), "读取中");
+  assert.equal(temperatureCell(null), "—");
+  assert.equal(temperatureCell({ position: null }), "暂不可用");
+  assert.match(temperatureCell({ position: 8, temperature: "很冷", trend: "down" }), /很冷 8.*趋势/);
 });
 
 test("temperature table sorts sectors from cold to hot and keeps failures visible", () => {
@@ -90,6 +102,5 @@ test("temperature table sorts sectors from cold to hot and keeps failures visibl
   });
   assert.ok(html.indexOf("工业") < html.indexOf("医疗保健") && html.indexOf("医疗保健") < html.indexOf("能源"));
   assert.match(html, /暂不可用/);
-  assert.match(html, /当前组合没有美股持仓/);
   assert.match(renderTemperatureTable({ error: "断网" }), /断网/);
 });

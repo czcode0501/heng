@@ -1,5 +1,7 @@
+import tempfile
 import unittest
 from datetime import datetime, timezone
+from pathlib import Path
 from unittest.mock import patch
 
 from company_research import (
@@ -21,8 +23,15 @@ from company_research import (
     validate_company_request,
 )
 
-
 class CompanyResearchContractTests(unittest.TestCase):
+    def setUp(self):
+        # 假数据不能写进真实缓存，否则页面会显示它。
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        cache = patch("company_research._CACHE_DIRECTORY", Path(folder.name))
+        cache.start()
+        self.addCleanup(cache.stop)
+
     def test_company_request_accepts_supported_markets_and_rejects_unsafe_symbols(self):
         self.assertEqual(
             validate_company_request("united-states", "aapl", "AAPL"),
@@ -336,7 +345,6 @@ class CompanyResearchContractTests(unittest.TestCase):
         self.assertEqual([item["title"] for item in merged["news"]], ["Current media report", "8-K · Current report"])
         self.assertEqual(merged["providers"][0]["status"], "stale")
         self.assertIn("official-filings", merged["meta"]["staleChannels"])
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -12,7 +12,7 @@ test("search results always allow analysis without mutating the portfolio", () =
   assert.deepEqual(actions, {
     canViewAnalysis: true,
     canAdd: true,
-    addLabel: "添加",
+    addLabel: "记录买入",
   });
   assert.deepEqual(portfolio.positions, []);
 });

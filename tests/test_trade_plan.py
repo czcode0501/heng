@@ -1,4 +1,5 @@
 import unittest
+from datetime import date
 from unittest.mock import patch
 
 import price_ruler
@@ -32,9 +33,16 @@ class TradePlanTests(unittest.TestCase):
         self.assertEqual((plan["status"], plan["entries"], plan["issue"]), ("error", [], "上市时间太短"))
 
     def test_temperatures_cover_market_sectors_and_valid_holdings(self):
-        with patch("trade_plan.get_price_ruler", side_effect=ruler):
+        with patch("trade_plan.get_price_ruler", side_effect=ruler), patch("trade_plan.get_market_temperature", return_value={"status": "live", "asOf": date.today().isoformat(), "positionCapPct": 84.3}):
             table = trade_plan.get_temperatures(["AMD", "600519.SS", "AMD"])
+        self.assertEqual(table["cap"]["positionCapPct"], 84.3)
         self.assertEqual([len(table[key]) for key in ("market", "sectors", "holdings")], [2, 11, 1])
+
+    def test_outdated_market_temperature_gives_no_limit(self):
+        with patch("trade_plan.get_price_ruler", side_effect=ruler), patch("trade_plan.get_market_temperature", return_value={"status": "live", "asOf": "2020-01-02", "positionCapPct": 84.3}):
+            cap = trade_plan.get_temperatures([])["cap"]
+        self.assertIsNone(cap["positionCapPct"])
+        self.assertIn("2020-01-02", cap["issue"])
 
     def test_price_since_reports_only_later_sessions(self):
         rows = [{"date": f"2026-12-{day}", "high": high, "low": low, "close": close} for day, high, low, close in ((21, 999, 1, 100), (22, 105, 90, 95), (23, 110, 92, 108))]

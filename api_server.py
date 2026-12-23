@@ -4,52 +4,36 @@ from __future__ import annotations
 
 import json
 import math
-import os
 import re
-import shutil
 import statistics
-import subprocess
 import threading
 import time
-from pathlib import Path
 from datetime import date, datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from capital_flow_sources import get_capital_flow_dashboard
 from company_research import get_company_research
 from broker_accounts import read_broker_quotes, read_broker_snapshot
 from data_sources import check_data_source, get_data_source_center
-from investor_sentiment import build_sentiment_dashboard
-from sector_constituents import SECTOR_CONSTITUENTS, SECTOR_TITLES, build_sector_constituents
-from macro_data import get_macro_dashboard
-from market_timing import apply_market_timing_range
-from market_timing_sources import get_market_timing_dashboard
 from price_ruler import run_daily_recorder
 from trade_plan import get_temperatures, get_trade_plan
 from fx_rates import get_usd_cny_rate
+from sector_constituents import SECTOR_CONSTITUENTS, SECTOR_TITLES
 from ibkr_market_data import IbkrUnavailable, fetch_ibkr_bars, ibkr_contract_spec
 from market_data_hub import get_yfinance_latest_series, series_sources
 from micro_data import (
     aggregate_candles,
     build_volume_profile,
     estimate_order_flow,
-    get_micro_market_dashboard,
     get_technical_range_config,
     select_technical_range,
 )
 from news_credentials import save_news_credential
-from sector_rotation_sources import get_sector_rotation_dashboard
-from signal_bootstrap import get_signal_bootstrap
 from technical_indicators import calculate_technical_indicators
 from time_ranges import validate_signal_range
 
 
 SEARCH_LIMIT = 10
-SCANNER_RESULT_PATH = Path(__file__).resolve().parent / "output" / "scanner" / "decisions-latest.json"
-SCANNER_JOB_LOG_PATH = SCANNER_RESULT_PATH.parent / "scan-job.log"
-_SCANNER_JOB_LOCK = threading.Lock()
-_SCANNER_JOB: dict = {"status": "idle", "startedAt": None, "finishedAt": None, "error": None}
 BAOSTOCK_LOCK = threading.Lock()
 STOCK_ANALYSIS_CACHE_TTL_SECONDS = 5 * 60
 STOCK_ANALYSIS_CACHE_MAX_ENTRIES = 150
@@ -57,43 +41,6 @@ _STOCK_ANALYSIS_CACHE: dict[tuple[str, str, str], tuple[float, dict]] = {}
 _STOCK_ANALYSIS_CACHE_LOCK = threading.Lock()
 
 
-def _scanner_job_snapshot() -> dict:
-    with _SCANNER_JOB_LOCK:
-        return dict(_SCANNER_JOB)
-
-
-def _finish_scanner_job(process: subprocess.Popen) -> None:
-    exit_code = process.wait()
-    with _SCANNER_JOB_LOCK:
-        _SCANNER_JOB.update({
-            "status": "ready" if exit_code == 0 and SCANNER_RESULT_PATH.is_file() else "failed",
-            "finishedAt": datetime.now(timezone.utc).isoformat(),
-            "error": None if exit_code == 0 else "真实行情扫描未完成，请检查网络与数据源状态",
-        })
-
-
-def start_scanner_job() -> dict:
-    with _SCANNER_JOB_LOCK:
-        if _SCANNER_JOB["status"] == "scanning":
-            return dict(_SCANNER_JOB)
-        node = shutil.which("node")
-        if not node:
-            raise RuntimeError("未找到 Node.js，无法启动市场扫描")
-        SCANNER_RESULT_PATH.parent.mkdir(parents=True, exist_ok=True)
-        log = SCANNER_JOB_LOG_PATH.open("w", encoding="utf-8")
-        env = {**os.environ, "QUANT_DESK_URL": "http://127.0.0.1:8000"}
-        process = subprocess.Popen(
-            [node, "scripts/scan-stock-decisions.mjs", "--max-symbols", "80", "--deep-limit", "8", "--fresh"],
-            cwd=Path(__file__).resolve().parent,
-            env=env,
-            stdout=log,
-            stderr=subprocess.STDOUT,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
-        log.close()
-        _SCANNER_JOB.update({"status": "scanning", "startedAt": datetime.now(timezone.utc).isoformat(), "finishedAt": None, "error": None})
-    threading.Thread(target=_finish_scanner_job, args=(process,), daemon=True).start()
-    return _scanner_job_snapshot()
 YAHOO_SYMBOL_PATTERN = re.compile(r"^[A-Za-z0-9.^=-]{1,20}(?:\.(?:SS|SZ|BJ))?$")
 US_EXACT_SYMBOL_PATTERN = re.compile(r"^[A-Za-z]{1,5}(?:[.-][A-Za-z]{1,2})?$")
 SUPPORTED_US_EXCHANGES = {"NMS", "NYQ", "NGM", "NCM", "ASE", "BTS", "PCX", "PNK", "OQX", "OEM"}
@@ -131,10 +78,6 @@ def validate_search_query(value: str) -> str:
     if len(query) > 40:
         raise ValueError("搜索内容不能超过40个字符")
     return query
-
-
-def validate_market_timing_range(range_id: str, custom_start: str) -> tuple[str, str | None]:
-    return validate_signal_range(range_id, custom_start)
 
 
 def normalize_sector_id(value: str | None) -> str | None:
@@ -708,74 +651,8 @@ class MarketDataHandler(BaseHTTPRequestHandler):
                 )
                 self.send_json(200, {"data": data})
                 return
-            if parsed.path == "/api/macro":
-                force = params.get("refresh", ["0"])[0] == "1"
-                data = get_macro_dashboard(force=force)
-                self.send_json(200, {"data": data})
-                return
-            if parsed.path == "/api/signals":
-                self.send_json(200, {"data": get_signal_bootstrap()})
-                return
-            if parsed.path == "/api/market-timing":
-                force = params.get("refresh", ["0"])[0] == "1"
-                range_id, custom_start = validate_market_timing_range(
-                    params.get("range", ["1m"])[0], params.get("start", [""])[0]
-                )
-                data = apply_market_timing_range(
-                    get_market_timing_dashboard(force=force), range_id, custom_start
-                )
-                self.send_json(200, {"data": data})
-                return
-            if parsed.path == "/api/sector-rotation":
-                force = params.get("refresh", ["0"])[0] == "1"
-                data = get_sector_rotation_dashboard(force=force)
-                self.send_json(200, {"data": data})
-                return
-            if parsed.path == "/api/investor-sentiment":
-                force = params.get("refresh", ["0"])[0] == "1"
-                data = build_sentiment_dashboard(get_market_timing_dashboard(force=force))
-                self.send_json(200, {"data": data})
-                return
-            if parsed.path == "/api/capital-flow":
-                force = params.get("refresh", ["0"])[0] == "1"
-                data = get_capital_flow_dashboard(force=force)
-                self.send_json(200, {"data": data})
-                return
-            if parsed.path == "/api/capital-flow/constituents":
-                data = build_sector_constituents(
-                    params.get("market", [""])[0],
-                    params.get("sector", [""])[0],
-                    range_id=params.get("range", ["1m"])[0],
-                    custom_start=params.get("start", [""])[0] or None,
-                    force=params.get("refresh", ["0"])[0] == "1",
-                )
-                self.send_json(200, {"data": data})
-                return
-            if parsed.path == "/api/micro-market":
-                data = get_micro_market_dashboard(
-                    range_id=params.get("range", ["1m"])[0],
-                    custom_start=params.get("start", [""])[0],
-                    china_instrument=params.get("china", ["csi300"])[0],
-                    us_instrument=params.get("us", ["sp500"])[0],
-                    force=params.get("refresh", ["0"])[0] == "1",
-                )
-                self.send_json(200, {"data": data})
-                return
             if parsed.path == "/api/data-sources":
                 self.send_json(200, {"data": get_data_source_center()})
-                return
-            if parsed.path == "/api/scanner-results":
-                job = _scanner_job_snapshot()
-                if job["status"] == "scanning":
-                    self.send_json(200, {"data": {**job, "rows": []}})
-                    return
-                if not SCANNER_RESULT_PATH.is_file():
-                    self.send_json(200, {"data": {**job, "status": "failed" if job["status"] == "failed" else "unavailable", "reason": job.get("error") or "尚未生成真实市场扫描结果", "rows": []}})
-                    return
-                payload = json.loads(SCANNER_RESULT_PATH.read_text(encoding="utf-8"))
-                if payload.get("schemaVersion") != 1 or not isinstance(payload.get("rows"), list):
-                    raise ValueError("全市场扫描结果格式不正确")
-                self.send_json(200, {"data": {**payload, "status": "ready"}})
                 return
             if parsed.path == "/api/health":
                 self.send_json(
@@ -795,7 +672,7 @@ class MarketDataHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         parsed = urlparse(self.path)
         try:
-            if parsed.path not in {"/api/data-sources/check", "/api/news-credentials", "/api/broker-accounts/snapshot", "/api/broker-accounts/quotes", "/api/scanner-results/refresh"}:
+            if parsed.path not in {"/api/data-sources/check", "/api/news-credentials", "/api/broker-accounts/snapshot", "/api/broker-accounts/quotes"}:
                 self.send_error_json(404, "NOT_FOUND", "接口不存在")
                 return
             content_type = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
@@ -814,9 +691,7 @@ class MarketDataHandler(BaseHTTPRequestHandler):
                 origin = self.headers.get("Origin", "").strip()
                 if origin and origin not in {"http://127.0.0.1:5173", "http://localhost:5173"}:
                     raise ValueError("本机敏感配置接口只接受本机应用请求")
-            if parsed.path == "/api/scanner-results/refresh":
-                data = start_scanner_job()
-            elif parsed.path == "/api/broker-accounts/snapshot":
+            if parsed.path == "/api/broker-accounts/snapshot":
                 data = read_broker_snapshot(payload.get("sourceId", ""), payload.get("config", {}))
             elif parsed.path == "/api/broker-accounts/quotes":
                 if str(payload.get("sourceId") or "").strip().lower() != "ibkr":

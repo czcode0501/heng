@@ -3,7 +3,7 @@ export function getSearchResultActions(portfolio, stock) {
   return {
     canViewAnalysis: true,
     canAdd: !isHeld,
-    addLabel: isHeld ? "已持有" : "添加",
+    addLabel: isHeld ? "已持有" : "记录买入",
   };
 }
 

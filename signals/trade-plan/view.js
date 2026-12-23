@@ -32,6 +32,8 @@ export function planBudget(plan, { sizing = null, quantity = 0 } = {}) {
   const capital = Number(sizing?.capital);
   const cash = Number(sizing?.cash);
   if (!(capital > 0) || !Number.isFinite(cash)) return { known: false };
+  if (sizing.targetExposurePct == null) return { known: false, issue: "市场温度暂时读不到，先不算每批买多少股。" };
+  if (sizing.stockToBaseRate === null) return { known: false, issue: "没有美元汇率，先不算每批买多少股。" };
   const rate = Number(sizing.stockToBaseRate) > 0 ? Number(sizing.stockToBaseRate) : 1;
   const target = Number(sizing.targetExposurePct);
   const limits = [
@@ -138,7 +140,7 @@ export function renderTradePlan(plan, { position = null, sizing = null, lock = n
   const steps = progress ? renderLockedSteps(progress) : renderFreshSteps(plan, budget);
   const budgetText = budget.known
     ? budget.affordable ? `按你的组合，这只股票最多再买约 ${budget.amount.toLocaleString("zh-CN", { maximumFractionDigits: 0 })} ${escapeHtml(budget.currency)}；总仓位目标 ${budget.target.toFixed(0)}%，单只不超过 10%。` : ""
-    : "填写现金或连接券商账户后，会显示每批买多少股。";
+    : budget.issue || "填写现金或连接券商账户后，会显示每批买多少股。";
   const lockControls = progress
     ? `<p>正在按 ${escapeHtml(lock.asOf)} 锁定的计划跟踪，已过 ${progress.sessions} 个交易日，价位不再变动。</p><button class="button secondary" type="button" data-clear-plan>放弃并重新制定</button>`
     : lock
@@ -160,31 +162,37 @@ export function renderTradePlan(plan, { position = null, sizing = null, lock = n
       ${budgetText ? `<li>${budgetText}</li>` : ""}
       ${drop}
       <li>离近一年最高 ${signed(plan.fromHighPct)}，离近一年最低 ${signed(plan.fromLowPct)}</li>
-      <li>这张卡只回答怎么买、在哪里留意，不判断这家公司值不值得买；请先看“财报与增长”和“公司新闻”。</li>
+      <li>这张卡只回答怎么买、在哪里留意，不判断这家公司值不值得买；请先看“财报”和“新闻”。</li>
     </ul>
     <details><summary>依据和准确度</summary><p>温度是价格在自己过去 5 年里的高低排位，0 最冷，100 最热；它只决定买得快慢，不能预测涨跌。上下价位是未来 3 个月可能碰到的范围，按这只股票自己的波动折算。${accuracyText(plan)}分批买的 1 年平均回报略低于一次买完，好处是途中浮亏小一些。</p></details>
   </section>`;
 }
 
-function temperatureRow(row, clickable) {
+/** 持仓表里的一格：温度和趋势。 */
+export function temperatureCell(row, loading = false) {
+  if (!row) return loading ? "读取中" : "—";
+  return row.position == null ? "暂不可用" : `${escapeHtml(row.temperature)} ${row.position}<small>趋势${TRENDS[row.trend] || "不明"}</small>`;
+}
+
+function temperatureRow(row) {
   const name = `${escapeHtml(row.title)}${row.title === row.symbol ? "" : ` <small>${escapeHtml(row.symbol)}</small>`}`;
-  const label = clickable ? `<button type="button" data-temperature-symbol="${escapeHtml(row.symbol)}">${name}</button>` : `<span>${name}</span>`;
+  const label = `<span>${name}</span>`;
   return row.position == null
     ? `<li>${label}<em>暂不可用</em></li>`
     : `<li>${label}<i class="plan-meter" aria-hidden="true"><b style="left:${Math.min(100, Math.max(0, row.position))}%"></b></i><em><strong>${escapeHtml(row.temperature)} ${row.position}</strong> 趋势${TRENDS[row.trend] || "不明"}</em></li>`;
 }
 
 export function renderTemperatureTable(data) {
-  const heading = `<header class="panel-header"><div><p class="eyebrow">美股</p><h2>市场温度表</h2></div>`;
-  if (!data) return `${heading}</header><p class="temperature-note" role="status">正在读取大盘、板块和持仓的温度…</p>`;
+  const heading = `<header class="panel-header"><div><h2>市场温度</h2></div>`;
+  if (!data) return `${heading}</header><p class="temperature-note" role="status">正在读取大盘和板块的温度…</p>`;
   if (data.error) return `${heading}</header><p class="temperature-note" role="status">暂时读取不到：${escapeHtml(data.error)}</p>`;
   const asOf = [...data.market, ...data.sectors].map((row) => row.asOf).filter(Boolean).sort().at(-1);
   const byHeat = (rows) => [...rows].sort((a, b) => (a.position ?? 101) - (b.position ?? 101));
-  const group = (title, rows, clickable = false, empty = "") => `<section><h3>${title}</h3>${rows.length ? `<ul>${rows.map((row) => temperatureRow(row, clickable)).join("")}</ul>` : `<p>${empty}</p>`}</section>`;
+  const group = (title, rows) => `<section><h3>${title}</h3><ul>${rows.map(temperatureRow).join("")}</ul></section>`;
   return `${heading}<small>${asOf ? `截至 ${escapeHtml(asOf)} 收盘 · ` : ""}0 最冷，100 最热</small></header>
     <div class="temperature-groups">
-      <div>${group("大盘", data.market)}${group("我的美股持仓", byHeat(data.holdings), true, "当前组合没有美股持仓。")}</div>
+      ${group("大盘", data.market)}
       ${group("板块（从冷到热）", byHeat(data.sectors))}
     </div>
-    <p class="temperature-note">温度是现在的价格在自己过去 5 年里的高低排位。冷不等于见底，热不等于见顶；点开持仓股票看具体的进出场价位。</p>`;
+    <p class="temperature-note">温度是现在的价格在自己过去 5 年里的高低排位。冷不等于见底，热不等于见顶。</p>`;
 }

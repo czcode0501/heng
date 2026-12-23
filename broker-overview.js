@@ -1,5 +1,3 @@
-import { calculatePortfolioTarget } from "./portfolio-target.js";
-
 function escapeHtml(value) {
   return String(value ?? "")
     .replaceAll("&", "&amp;")
@@ -67,15 +65,7 @@ function positionBaseValue(position, account) {
   return value * rate;
 }
 
-function riskForExposure(current, target) {
-  const gap = current - target;
-  if (current > 100 || gap >= 20) return { id: "high", label: "高仓位风险", detail: `高于模型目标 ${Math.abs(gap).toFixed(1)} 个百分点` };
-  if (gap >= 8) return { id: "elevated", label: "仓位偏高", detail: `高于模型目标 ${gap.toFixed(1)} 个百分点` };
-  if (gap <= -15) return { id: "defensive", label: "仓位偏低", detail: `低于模型目标 ${Math.abs(gap).toFixed(1)} 个百分点` };
-  return { id: "matched", label: "仓位匹配", detail: `与模型目标相差 ${Math.abs(gap).toFixed(1)} 个百分点` };
-}
-
-export function buildBrokerPortfolioAnalysis(snapshots = [], options = {}) {
+export function buildBrokerPortfolioAnalysis(snapshots = []) {
   const validSnapshots = snapshots.filter(Boolean);
   const totalAsset = validSnapshots.reduce((sum, snapshot) => sum + finite(snapshot.account?.totalAsset), 0);
   const marketValue = validSnapshots.reduce((sum, snapshot) => sum + finite(snapshot.account?.marketValue), 0);
@@ -83,9 +73,6 @@ export function buildBrokerPortfolioAnalysis(snapshots = [], options = {}) {
   const costBasis = marketValue - unrealizedPnl;
   const currentExposurePct = totalAsset > 0 ? marketValue / totalAsset * 100 : 0;
   const cumulativeReturnPct = costBasis > 0 ? unrealizedPnl / costBasis * 100 : 0;
-  const targetExposurePct = Number.isFinite(Number(options.targetExposurePct))
-    ? Number(options.targetExposurePct)
-    : 50;
   const marketMap = new Map();
   for (const snapshot of validSnapshots) {
     for (const position of snapshot.positions || []) {
@@ -120,31 +107,16 @@ export function buildBrokerPortfolioAnalysis(snapshots = [], options = {}) {
     unrealizedPnl,
     cumulativeReturnPct,
     currentExposurePct,
-    targetExposurePct,
-    exposureGapPct: currentExposurePct - targetExposurePct,
-    targetLabel: options.targetLabel || "市场择时模型目标",
-    targetDetailLabel: options.detailLabel || "",
-    targetBreakdown: options.breakdown || null,
-    risk: riskForExposure(currentExposurePct, targetExposurePct),
     markets,
   };
 }
 
-export function brokerTargetFromTiming(snapshots = [], timingPayload = null, options = {}) {
-  const scoreFor = (symbol) => options.stockScores instanceof Map
-    ? options.stockScores.get(symbol)
-    : options.stockScores?.[symbol];
-  const positions = snapshots.filter(Boolean).flatMap((snapshot) => (snapshot.positions || []).map((position) => ({
+export function brokerExposurePositions(snapshots = []) {
+  return snapshots.filter(Boolean).flatMap((snapshot) => (snapshot.positions || []).map((position) => ({
     symbol: position.symbol,
-    marketId: positionMarket(position).id === "cn" ? "china" : "united-states",
     sectorId: position.sectorId || null,
     value: positionBaseValue(position, snapshot.account),
-    stockScore: scoreFor(position.symbol),
   })));
-  return calculatePortfolioTarget({
-    positions,
-    timingPayload,
-  });
 }
 
 function renderBrokerAllocation(analysis) {
@@ -162,12 +134,12 @@ function renderBrokerAllocation(analysis) {
       <ul>${sectors}</ul>
     </article>`;
   }).join("");
-  return `<section class="broker-allocation" aria-labelledby="broker-allocation-title"><div class="broker-allocation-heading"><div><p class="eyebrow">MARKET → SECTOR</p><h3 id="broker-allocation-title">市场与板块分布</h3></div><p>每个比例均按账户基础币种换算后，占账户总资产计算。</p></div><div class="broker-allocation-grid">${groups}</div></section>`;
+  return `<section class="broker-allocation" aria-labelledby="broker-allocation-title"><div class="broker-allocation-heading"><div><h3 id="broker-allocation-title">市场与板块分布</h3></div><p>每个比例均按账户基础币种换算后，占账户总资产计算。</p></div><div class="broker-allocation-grid">${groups}</div></section>`;
 }
 
-export function renderBrokerOverview(snapshots = [], options = {}) {
+export function renderBrokerOverview(snapshots = [], { temperature = () => "—" } = {}) {
   const validSnapshots = snapshots.filter(Boolean);
-  const analysis = buildBrokerPortfolioAnalysis(validSnapshots, options);
+  const analysis = buildBrokerPortfolioAnalysis(validSnapshots);
   const positions = validSnapshots.flatMap((snapshot) => (snapshot.positions || []).map((position) => ({
     ...position,
     sourceId: snapshot.sourceId,
@@ -179,11 +151,6 @@ export function renderBrokerOverview(snapshots = [], options = {}) {
   const latestText = latestTimes.length
     ? new Date(Math.max(...latestTimes)).toLocaleString("zh-CN", { hour12: false })
     : "尚未同步";
-  const sources = [...new Set(validSnapshots.map((snapshot) => snapshot.meta?.priceSource).filter(Boolean))];
-  const cadence = validSnapshots.some((snapshot) => Number(snapshot.meta?.updateCadenceSeconds) === 180)
-    ? "官方账户窗口约 3 分钟更新"
-    : "以券商返回节奏为准";
-
   const summary = validSnapshots.map((snapshot) => {
     const account = snapshot.account || {};
     const currency = account.currency || "USD";
@@ -192,14 +159,10 @@ export function renderBrokerOverview(snapshots = [], options = {}) {
     return `<article class="broker-account-card">
       <div class="broker-account-identity"><span class="broker-live-dot" aria-hidden="true"></span><div><strong>IBKR 真实账户</strong><small>${escapeHtml(account.maskedId || "已连接")}</small></div></div>
       <dl class="broker-account-kpis">
-        <div><dt>账户净资产</dt><dd>${escapeHtml(money(account.totalAsset, currency))}</dd></div>
-        <div><dt>股票持仓市值</dt><dd>${escapeHtml(money(account.marketValue, currency))}</dd></div>
-        <div><dt>现金余额</dt><dd>${escapeHtml(money(account.cash, currency))}</dd></div>
-        <div><dt>当前持仓累计收益</dt><dd class="${unrealizedClass}">${escapeHtml(signedMoney(unrealized, currency))}<small>${escapeHtml(signedPercent(analysis.cumulativeReturnPct))} · 未实现</small></dd></div>
-        <div><dt>当前仓位</dt><dd>${analysis.currentExposurePct.toFixed(1)}%<small>股票市值 ÷ 净资产</small></dd></div>
-        <div><dt>目标仓位</dt><dd>${analysis.targetExposurePct.toFixed(0)}%<small>${escapeHtml(analysis.targetLabel)}</small>${analysis.targetDetailLabel ? `<small>${escapeHtml(analysis.targetDetailLabel)}</small>` : ""}</dd></div>
-        <div><dt>仓位偏差</dt><dd>${analysis.exposureGapPct >= 0 ? "+" : ""}${analysis.exposureGapPct.toFixed(1)}<small>个百分点 · 当前减目标</small></dd></div>
-        <div><dt>风险状态</dt><dd class="risk-${escapeHtml(analysis.risk.id)}">${escapeHtml(analysis.risk.label)}<small>${escapeHtml(analysis.risk.detail)}</small></dd></div>
+        <div><dt>总资产</dt><dd>${escapeHtml(money(account.totalAsset, currency))}</dd></div>
+        <div><dt>股票市值</dt><dd>${escapeHtml(money(account.marketValue, currency))}</dd></div>
+        <div><dt>现金</dt><dd>${escapeHtml(money(account.cash, currency))}</dd></div>
+        <div><dt>持仓盈亏</dt><dd class="${unrealizedClass}">${escapeHtml(signedMoney(unrealized, currency))}<small>${escapeHtml(signedPercent(analysis.cumulativeReturnPct))} · 未实现</small></dd></div>
       </dl>
       <p>IBKR 账户更新时间 ${escapeHtml(account.updatedAt || latestText)}</p>
     </article>`;
@@ -209,18 +172,17 @@ export function renderBrokerOverview(snapshots = [], options = {}) {
     const currency = position.currency || position.account?.currency || "USD";
     const pnlClass = position.unrealizedPnl == null ? "" : Number(position.unrealizedPnl) >= 0 ? "gain" : "loss";
     const name = position.name || position.symbol;
-    const market = positionMarket(position);
+    const label = `<strong>${escapeHtml(name)}</strong><small>${escapeHtml(position.symbol)} · ${escapeHtml(quantity(position.quantity))} 股`;
+    const isUs = positionMarket(position).id === "us";
     return `<tr>
-      <td><strong>${escapeHtml(name)}</strong><small>${escapeHtml(position.sourceId?.toUpperCase() || "IBKR")} · ${escapeHtml(position.account?.maskedId || "")} · ${escapeHtml(position.symbol)}</small></td>
-      <td><span class="market-badge market-${market.id}">${escapeHtml(market.label)}</span><small>${escapeHtml(position.market || "不可用")}</small></td>
-      <td>${escapeHtml(quantity(position.quantity))}</td>
+      <td>${isUs ? `<button class="holding-open" type="button" data-open-symbol="${escapeHtml(position.symbol)}">${label} · 看进出场卡</small></button>` : `${label}</small>`}</td>
+      <td>${isUs ? temperature(position.symbol) : "只支持美股"}</td>
       <td>${escapeHtml(position.marketPrice == null ? "不可用" : money(position.marketPrice, currency))}</td>
       <td>${escapeHtml(position.averageCost == null ? "不可用" : money(position.averageCost, currency))}</td>
-      <td>${escapeHtml(position.costBasis == null ? "不可用" : money(position.costBasis, currency))}</td>
+      <td class="${pnlClass}"><strong>${escapeHtml(signedPercent(position.unrealizedPnlPct))}</strong><small>${escapeHtml(signedMoney(position.unrealizedPnl, currency))}</small></td>
       <td>${escapeHtml(position.marketValue == null ? "不可用" : money(position.marketValue, currency))}</td>
-      <td class="${pnlClass}"><strong>${escapeHtml(signedMoney(position.unrealizedPnl, currency))}</strong><small>${escapeHtml(signedPercent(position.unrealizedPnlPct))}</small></td>
     </tr>`;
-  }).join("") : `<tr><td colspan="8">账户已连接，当前没有持仓。</td></tr>`;
+  }).join("") : `<tr><td colspan="6">账户已连接，当前没有持仓。</td></tr>`;
 
   const usingCachedSnapshot = validSnapshots.some((snapshot) => snapshot.meta?.snapshotState === "cached");
   return {
@@ -228,7 +190,7 @@ export function renderBrokerOverview(snapshots = [], options = {}) {
     rows,
     allocation: renderBrokerAllocation(analysis),
     analysis,
-    meta: `${usingCachedSnapshot ? "上次成功快照 · 当前连接待恢复" : `${validSnapshots.length} 个只读账户`} · ${positions.length} 个真实持仓 · 数据源 ${sources.join("、") || "券商账户"} · ${cadence} · 最近同步 ${latestText}`,
+    meta: `${usingCachedSnapshot ? "上次成功的数据，现在没连上" : "IBKR 只读连接"} · ${positions.length} 只股票 · 更新于 ${latestText}`,
     positionCount: positions.length,
     snapshotCount: validSnapshots.length,
   };
@@ -237,10 +199,10 @@ export function renderBrokerOverview(snapshots = [], options = {}) {
 export function renderBrokerUnavailable(message = "当前无法读取 IBKR TWS") {
   const safeMessage = escapeHtml(message);
   return {
-    summary: `<article class="broker-account-card broker-account-unavailable" role="status"><div class="broker-account-identity"><span class="broker-live-dot" aria-hidden="true"></span><div><strong>连接暂时中断</strong><small>真实数据组合仍会保留</small></div></div><p>${safeMessage}。请确认 TWS / IB Gateway 已登录并启用 Socket API，然后点击“刷新券商数据”。</p></article>`,
-    rows: `<tr><td colspan="8">暂时无法读取券商持仓；重新连接后自动恢复，不会改成模拟数据。</td></tr>`,
+    summary: `<article class="broker-account-card broker-account-unavailable" role="status"><div class="broker-account-identity"><span class="broker-live-dot" aria-hidden="true"></span><div><strong>连接暂时中断</strong><small>账户入口仍会保留</small></div></div><p>${safeMessage}。请确认 TWS / IB Gateway 已登录并启用 Socket API，然后点击“刷新”。</p></article>`,
+    rows: `<tr><td colspan="6">暂时无法读取券商持仓；重新连接后自动恢复，不会改成模拟数据。</td></tr>`,
     allocation: `<section class="broker-allocation"><p class="broker-allocation-empty">等待 IBKR 恢复连接后计算真实市场与板块分布。</p></section>`,
-    meta: `真实数据组合已保留 · ${safeMessage}`,
+    meta: `没有连上 · ${safeMessage}`,
     positionCount: 0,
     snapshotCount: 0,
   };
